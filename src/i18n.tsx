@@ -1,0 +1,346 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import type { Lang } from "./types";
+
+const messages: Record<string, { zh: string; en: string }> = {
+  "app.name": { zh: "vivo-connector", en: "vivo-connector" },
+  "app.tagline": { zh: "Android bridge", en: "Android bridge" },
+  "app.version": { zh: "v0.1.0", en: "v0.1.0" },
+
+  "nav.overview": { zh: "总览", en: "Overview" },
+  "nav.mirror": { zh: "镜像", en: "Mirror" },
+  "nav.files": { zh: "文件", en: "Files" },
+  "nav.messages": { zh: "短信", en: "Messages" },
+  "nav.settings": { zh: "设置", en: "Settings" },
+
+  "status.connected": { zh: "已连接", en: "Connected" },
+  "status.disconnected": { zh: "未连接", en: "Disconnected" },
+  "status.connecting": { zh: "连接中", en: "Connecting" },
+  "status.usb": { zh: "USB", en: "USB" },
+  "status.wifi": { zh: "Wi-Fi", en: "Wi-Fi" },
+  "status.readOnly": { zh: "只读", en: "Read-only" },
+  "status.live": { zh: "实时", en: "LIVE" },
+  "status.preview": { zh: "预览", en: "PREVIEW" },
+
+  "common.reconnect": { zh: "重新连接", en: "Reconnect" },
+  "common.disconnect": { zh: "断开", en: "Disconnect" },
+  "common.connect": { zh: "连接", en: "Connect" },
+  "common.cancel": { zh: "取消", en: "Cancel" },
+  "common.close": { zh: "关闭", en: "Close" },
+  "common.copy": { zh: "复制", en: "Copy" },
+  "common.copied": { zh: "已复制", en: "Copied" },
+  "common.refresh": { zh: "刷新", en: "Refresh" },
+  "common.search": { zh: "搜索", en: "Search" },
+  "common.save": { zh: "保存", en: "Save" },
+  "common.beta": { zh: "Beta", en: "Beta" },
+  "common.comingSoon": { zh: "即将支持", en: "Coming soon" },
+  "common.on": { zh: "开", en: "On" },
+  "common.off": { zh: "关", en: "Off" },
+  "common.system": { zh: "跟随系统", en: "System" },
+  "common.light": { zh: "浅色", en: "Light" },
+  "common.dark": { zh: "深色", en: "Dark" },
+  "common.chinese": { zh: "中文", en: "Chinese" },
+  "common.english": { zh: "English", en: "English" },
+  "common.items": { zh: "项", en: "items" },
+  "common.free": { zh: "可用", en: "free" },
+  "common.of": { zh: "共", en: "of" },
+  "common.events": { zh: "次活动", en: "events" },
+  "common.files": { zh: "个文件", en: "files" },
+  "common.threads": { zh: "个会话", en: "threads" },
+  "common.used": { zh: "已用", en: "used" },
+  "common.dragDrop": { zh: "拖拽", en: "drag & drop" },
+  "common.notConfigured": { zh: "未配置", en: "Not configured" },
+
+  "titlebar.palette": { zh: "命令", en: "Command" },
+  "titlebar.theme": { zh: "切换主题", en: "Toggle theme" },
+
+  "overview.eyebrow": { zh: "设备 / DEVICE", en: "DEVICE" },
+  "overview.desc": {
+    zh: "通过 USB 连接，所有数据只在本机处理。",
+    en: "Connected over USB. Everything stays on this computer.",
+  },
+  "overview.connection": { zh: "连接状态", en: "Connection" },
+  "overview.stable": { zh: "连接稳定", en: "Connection stable" },
+  "overview.noDevice": { zh: "未连接设备", en: "No device connected" },
+  "overview.noDeviceDesc": {
+    zh: "用 USB 连接手机后开始",
+    en: "Connect your phone via USB to begin",
+  },
+  "overview.connect": { zh: "连接设备", en: "Connect device" },
+  "overview.scan": { zh: "重新扫描", en: "Scan again" },
+  "overview.steps": { zh: "连接步骤", en: "Setup" },
+  "overview.step1": { zh: "开启 USB 调试", en: "Enable USB debugging" },
+  "overview.step1Hint": {
+    zh: "设置 → 关于手机 → 连续点版本号",
+    en: "Settings → About phone → tap build number",
+  },
+  "overview.step2": { zh: "用 USB 线连接电脑", en: "Connect the USB cable" },
+  "overview.step2Hint": {
+    zh: "使用支持数据传输的线",
+    en: "Use a data-capable cable",
+  },
+  "overview.step3": { zh: "在手机上允许调试", en: "Allow debugging on the phone" },
+  "overview.step3Hint": {
+    zh: "在弹窗中勾选“始终允许”",
+    en: "Tap “Always allow” on the phone",
+  },
+  "overview.navDisabled": { zh: "连接设备后可用", en: "Connect a device first" },
+  "overview.adbReady": { zh: "ADB 37.0.4 · 已就绪", en: "ADB 37.0.4 · ready" },
+  "overview.codeReceived": {
+    zh: "收到短信验证码",
+    en: "Verification code received",
+  },
+  "overview.codeFrom": {
+    zh: "来自 {sender} · {time}",
+    en: "From {sender} · {time}",
+  },
+  "overview.viewMessage": { zh: "查看短信", en: "View message" },
+  "overview.dismiss": { zh: "忽略", en: "Dismiss" },
+  "overview.transport": { zh: "传输方式", en: "Transport" },
+  "overview.adb": { zh: "ADB 版本", en: "ADB version" },
+  "overview.latency": { zh: "延迟", en: "Latency" },
+  "overview.battery": { zh: "电量", en: "Battery" },
+  "overview.storage": { zh: "存储", en: "Storage" },
+  "overview.android": { zh: "系统", en: "Android" },
+  "overview.display": { zh: "屏幕", en: "Display" },
+  "overview.usbVersion": { zh: "USB 版本", en: "USB" },
+  "overview.quick.mirror": { zh: "实时镜像", en: "Live mirror" },
+  "overview.quick.mirrorHint": { zh: "2K · 60 fps", en: "2K · 60 fps" },
+  "overview.quick.files": { zh: "文件管理", en: "Files" },
+  "overview.quick.filesHint": { zh: "上传 · 下载", en: "Upload · download" },
+  "overview.quick.messages": { zh: "短信", en: "Messages" },
+  "overview.quick.messagesHint": { zh: "3 条未读", en: "3 unread" },
+  "overview.quick.clipboard": { zh: "剪贴板", en: "Clipboard" },
+  "overview.quick.clipboardHint": { zh: "文本双向同步", en: "Text sync" },
+  "overview.recent": { zh: "最近", en: "Recent" },
+  "overview.recent.empty": { zh: "暂无活动", en: "Nothing yet" },
+  "overview.capabilities": { zh: "能力", en: "Capabilities" },
+  "overview.capabilities.mirror": { zh: "画面与控制", en: "Screen & control" },
+  "overview.capabilities.files": { zh: "文件系统", en: "File system" },
+  "overview.capabilities.sms": { zh: "短信只读", en: "SMS, read-only" },
+  "overview.capabilities.clipboard": { zh: "共享剪贴板", en: "Shared clipboard" },
+  "overview.phonePreview": { zh: "设备预览", en: "Device preview" },
+  "overview.waiting": { zh: "等待设备", en: "Waiting for device" },
+  "overview.waitingHint": {
+    zh: "用 USB 连接手机后开始",
+    en: "Connect your phone via USB to begin",
+  },
+  "overview.lastSeen": { zh: "上次连接 09:41", en: "Last connected 09:41" },
+
+  "mirror.eyebrow": { zh: "镜像 / MIRROR", en: "MIRROR" },
+  "mirror.desc": {
+    zh: "实时画面、鼠标键盘与系统声音。",
+    en: "Live screen, mouse and keyboard, system audio.",
+  },
+  "mirror.fullscreen": { zh: "全屏", en: "Fullscreen" },
+  "mirror.screenshot": { zh: "截图", en: "Screenshot" },
+  "mirror.audio": { zh: "声音", en: "Audio" },
+  "mirror.rotate": { zh: "旋转", en: "Rotate" },
+  "mirror.dragHint": {
+    zh: "拖拽文件到画面，发送到手机 Download 目录",
+    en: "Drop files on the screen to send them to Download",
+  },
+  "mirror.stream": { zh: "串流设置", en: "Stream" },
+  "mirror.resolution": { zh: "分辨率", en: "Resolution" },
+  "mirror.fps": { zh: "帧率", en: "Frame rate" },
+  "mirror.bitrate": { zh: "码率", en: "Bitrate" },
+  "mirror.codec": { zh: "编码", en: "Codec" },
+  "mirror.input": { zh: "输入", en: "Input" },
+  "mirror.mouse": { zh: "鼠标", en: "Mouse" },
+  "mirror.keyboard": { zh: "键盘", en: "Keyboard" },
+  "mirror.clipboard": { zh: "剪贴板", en: "Clipboard" },
+  "mirror.stats": { zh: "实时数据", en: "Stats" },
+  "mirror.latency": { zh: "延迟", en: "Latency" },
+  "mirror.dropped": { zh: "丢帧", en: "Dropped" },
+  "mirror.start": { zh: "开始镜像", en: "Start mirror" },
+  "mirror.stop": { zh: "停止镜像", en: "Stop mirror" },
+  "mirror.quality": { zh: "画质", en: "Quality" },
+  "mirror.auto": { zh: "自动", en: "Auto" },
+  "mirror.audioHint": { zh: "仅转发系统声音", en: "System audio only" },
+  "mirror.fpsValue": { zh: "60 fps", en: "60 fps" },
+  "mirror.bitrateValue": { zh: "12 Mbps", en: "12 Mbps" },
+
+  "files.eyebrow": { zh: "文件 / FILES", en: "FILES" },
+  "files.desc": {
+    zh: "浏览手机与电脑文件，双向传输。",
+    en: "Browse both devices and move files both ways.",
+  },
+  "files.phone": { zh: "手机", en: "Phone" },
+  "files.computer": { zh: "电脑", en: "Computer" },
+  "files.upload": { zh: "上传", en: "Upload" },
+  "files.newFolder": { zh: "新建文件夹", en: "New folder" },
+  "files.download": { zh: "下载", en: "Download" },
+  "files.delete": { zh: "删除", en: "Delete" },
+  "files.storage": { zh: "存储空间", en: "Storage" },
+  "files.storageUnknown": { zh: "存储空间未知", en: "Storage unknown" },
+  "files.free": { zh: "可用", en: "free" },
+  "files.transfers": { zh: "传输队列", en: "Transfers" },
+  "files.active": { zh: "传输中", en: "Active" },
+  "files.done": { zh: "已完成", en: "Done" },
+  "files.cancel": { zh: "取消", en: "Cancel" },
+  "files.dropHint": { zh: "拖拽文件到此处上传", en: "Drop files here to upload" },
+  "files.empty": { zh: "空文件夹", en: "Empty folder" },
+  "files.items": { zh: "项", en: "items" },
+  "files.phonePath": { zh: "/sdcard", en: "/sdcard" },
+  "files.localPath": { zh: "此电脑 / 下载", en: "This PC / Downloads" },
+  "files.remoteHint": { zh: "手机存储", en: "Phone storage" },
+  "files.localHint": { zh: "本地磁盘", en: "Local disk" },
+
+  "messages.eyebrow": { zh: "短信 / MESSAGES", en: "MESSAGES" },
+  "messages.desc": {
+    zh: "只读查看手机短信，不修改、不发送。",
+    en: "Read phone messages without changing or sending anything.",
+  },
+  "messages.readOnly": { zh: "只读", en: "Read-only" },
+  "messages.search": { zh: "搜索短信", en: "Search messages" },
+  "messages.composerDisabled": {
+    zh: "只读模式，不支持发送",
+    en: "Read-only mode. Sending is disabled.",
+  },
+  "messages.copyCode": { zh: "复制验证码", en: "Copy code" },
+  "messages.copied": { zh: "验证码已复制", en: "Code copied" },
+  "messages.today": { zh: "今天", en: "Today" },
+  "messages.yesterday": { zh: "昨天", en: "Yesterday" },
+  "messages.sim": { zh: "卡 1", en: "SIM 1" },
+  "messages.noResults": { zh: "没有匹配的短信", en: "No matching messages" },
+  "messages.select": { zh: "选择一条会话", en: "Select a conversation" },
+  "messages.unread": { zh: "未读", en: "unread" },
+  "messages.count": { zh: "条短信", en: "messages" },
+
+  "settings.eyebrow": { zh: "设置 / SETTINGS", en: "SETTINGS" },
+  "settings.desc": {
+    zh: "连接、画面、外观与托盘行为。",
+    en: "Connection, stream, appearance and tray behaviour.",
+  },
+  "settings.nav.connection": { zh: "连接", en: "Connection" },
+  "settings.nav.appearance": { zh: "外观", en: "Appearance" },
+  "settings.nav.mirror": { zh: "镜像", en: "Mirror" },
+  "settings.nav.audio": { zh: "声音", en: "Audio" },
+  "settings.nav.clipboard": { zh: "剪贴板", en: "Clipboard" },
+  "settings.nav.tray": { zh: "托盘", en: "Tray" },
+  "settings.nav.about": { zh: "关于", en: "About" },
+  "settings.localOnly": { zh: "仅本机", en: "Only local" },
+  "settings.connection.general": { zh: "通用", en: "General" },
+  "settings.connection.network": { zh: "网络", en: "Network" },
+  "settings.connection.autoConnect": { zh: "启动时自动连接", en: "Auto-connect on launch" },
+  "settings.connection.autoConnectHint": { zh: "记住上次使用的设备", en: "Remember the last device" },
+  "settings.connection.reconnect": { zh: "断线自动重连", en: "Auto-reconnect" },
+  "settings.connection.usbFirst": { zh: "USB 优先", en: "Prefer USB" },
+  "settings.connection.usbFirstHint": { zh: "同时可用时优先使用 USB", en: "Use USB when both are available" },
+  "settings.connection.wifi": { zh: "Wi-Fi 连接", en: "Wi-Fi" },
+  "settings.connection.wifiHint": { zh: "需要电脑与手机在同一局域网", en: "PC and phone must share a LAN" },
+  "settings.connection.wifiAction": { zh: "配置 Wi-Fi", en: "Set up Wi-Fi" },
+  "settings.connection.adbPath": { zh: "ADB 路径", en: "ADB path" },
+  "settings.connection.detect": { zh: "检测", en: "Detect" },
+  "settings.connection.diagnostics": { zh: "网络诊断", en: "Diagnostics" },
+  "settings.connection.sameNetwork": { zh: "同一网段", en: "Same subnet" },
+  "settings.appearance.interface": { zh: "界面", en: "Interface" },
+  "settings.appearance.theme": { zh: "主题", en: "Theme" },
+  "settings.appearance.language": { zh: "语言", en: "Language" },
+  "settings.appearance.motion": { zh: "减少动画", en: "Reduce motion" },
+  "settings.appearance.motionHint": { zh: "跟随系统设置", en: "Follow the system setting" },
+  "settings.mirror.streamSection": { zh: "串流", en: "Stream" },
+  "settings.mirror.resolution": { zh: "默认分辨率", en: "Default resolution" },
+  "settings.mirror.fps": { zh: "默认帧率", en: "Default frame rate" },
+  "settings.mirror.bitrate": { zh: "默认码率", en: "Default bitrate" },
+  "settings.mirror.codec": { zh: "视频编码", en: "Video codec" },
+  "settings.mirror.note": { zh: "修改后在下一次镜像时生效。", en: "Applies to the next mirror session." },
+  "settings.audio.playback": { zh: "播放", en: "Playback" },
+  "settings.audio.system": { zh: "转发系统声音", en: "Forward system audio" },
+  "settings.audio.systemHint": { zh: "仅 Android 11+，不支持麦克风", en: "Android 11+ only. No microphone." },
+  "settings.audio.mute": { zh: "启动时静音", en: "Start muted" },
+  "settings.clipboard.syncSection": { zh: "同步", en: "Sync" },
+  "settings.clipboard.sync": { zh: "共享剪贴板", en: "Shared clipboard" },
+  "settings.clipboard.syncHint": { zh: "仅文本，双向同步", en: "Text only, both directions" },
+  "settings.clipboard.background": { zh: "后台保持同步", en: "Sync in background" },
+  "settings.clipboard.backgroundHint": { zh: "使用无画面会话，占用更低", en: "Uses a video-less session" },
+  "settings.tray.window": { zh: "窗口", en: "Window" },
+  "settings.tray.closeToTray": { zh: "关闭时最小化到托盘", en: "Close to tray" },
+  "settings.tray.closeToTrayHint": { zh: "点击关闭按钮不退出应用", en: "The close button hides the app" },
+  "settings.tray.autostart": { zh: "开机自启", en: "Start with Windows" },
+  "settings.tray.autostartHint": { zh: "登录后自动运行", en: "Launch after sign-in" },
+  "settings.about.version": { zh: "版本", en: "Version" },
+  "settings.about.license": { zh: "许可证", en: "License" },
+  "settings.about.github": { zh: "GitHub", en: "GitHub" },
+  "settings.about.check": { zh: "检查更新", en: "Check for updates" },
+  "settings.about.builtWith": { zh: "使用 Tauri · scrcpy · React 构建", en: "Built with Tauri · scrcpy · React" },
+  "settings.about.upToDate": { zh: "已是最新版本", en: "You are up to date" },
+  "settings.about.adbFound": { zh: "ADB 37.0.4 · 已找到", en: "ADB 37.0.4 · found" },
+  "settings.connection.wifiNote": { zh: "当前使用 USB。Wi-Fi 需要电脑与手机接入同一局域网。", en: "USB is active. Wi-Fi requires both devices on the same LAN." },
+
+  "palette.placeholder": { zh: "搜索页面或操作…", en: "Search pages or actions…" },
+  "palette.pages": { zh: "页面", en: "Pages" },
+  "palette.actions": { zh: "操作", en: "Actions" },
+  "palette.theme": { zh: "切换主题", en: "Toggle theme" },
+  "palette.language": { zh: "切换语言", en: "Switch language" },
+  "palette.connect": { zh: "连接设备", en: "Connect device" },
+  "palette.disconnect": { zh: "断开设备", en: "Disconnect device" },
+  "palette.copyIp": { zh: "复制设备 IP", en: "Copy device IP" },
+  "palette.noResults": { zh: "没有结果", en: "No results" },
+  "palette.hint": { zh: "↑↓ 选择 · Enter 执行 · Esc 关闭", en: "↑↓ select · Enter run · Esc close" },
+
+  "toast.copiedIp": { zh: "设备 IP 已复制", en: "Device IP copied" },
+  "toast.connected": { zh: "演示模式：设备已连接", en: "Demo: device connected" },
+  "toast.disconnected": { zh: "演示模式：设备已断开", en: "Demo: device disconnected" },
+  "toast.upload": { zh: "选择文件（演示）", en: "Pick a file (demo)" },
+  "toast.download": { zh: "已加入下载队列（演示）", en: "Added to downloads (demo)" },
+  "toast.newFolder": { zh: "新建文件夹（演示）", en: "New folder (demo)" },
+  "toast.screenshot": { zh: "截图已保存（演示）", en: "Screenshot saved (demo)" },
+  "toast.fullscreen": { zh: "全屏（演示）", en: "Fullscreen (demo)" },
+  "toast.refreshed": { zh: "已刷新", en: "Refreshed" },
+  "toast.wifi": { zh: "Wi-Fi 需要同一局域网", en: "Wi-Fi requires the same LAN" },
+};
+
+interface I18nValue {
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}
+
+const I18nContext = createContext<I18nValue | null>(null);
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(() => {
+    const stored = localStorage.getItem("vc-lang");
+    return stored === "en" ? "en" : "zh";
+  });
+
+  const setLang = useCallback((next: Lang) => {
+    setLangState(next);
+    localStorage.setItem("vc-lang", next);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  }, [lang]);
+
+  const t = useCallback(
+    (key: string, vars?: Record<string, string | number>) => {
+      let value = messages[key]?.[lang] ?? key;
+      if (vars) {
+        for (const [name, replacement] of Object.entries(vars)) {
+          value = value.replaceAll(`{${name}}`, String(replacement));
+        }
+      }
+      return value;
+    },
+    [lang],
+  );
+
+  const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+export function useI18n() {
+  const value = useContext(I18nContext);
+  if (!value) throw new Error("useI18n must be used inside I18nProvider");
+  return value;
+}
