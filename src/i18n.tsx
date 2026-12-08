@@ -210,6 +210,7 @@ const messages: Record<string, { zh: string; en: string }> = {
   "messages.yesterday": { zh: "昨天", en: "Yesterday" },
   "messages.sim": { zh: "卡 1", en: "SIM 1" },
   "messages.noResults": { zh: "没有匹配的短信", en: "No matching messages" },
+  "messages.loading": { zh: "正在读取短信…", en: "Reading messages…" },
   "messages.select": { zh: "选择一条会话", en: "Select a conversation" },
   "messages.unread": { zh: "未读", en: "unread" },
   "messages.count": { zh: "条短信", en: "messages" },

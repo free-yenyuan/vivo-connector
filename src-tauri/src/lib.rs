@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
@@ -402,9 +403,17 @@ fn parse_sms_rows(text: &str) -> Vec<SmsRow> {
 
 #[tauri::command]
 fn query_sms(serial: String) -> Result<Vec<SmsRow>, String> {
+    let cutoff = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+        - 30 * 24 * 60 * 60 * 1000;
+
     let text = adb_shell(
         &serial,
-        "content query --uri content://sms --projection _id:address:body:date:read:type",
+        &format!(
+            "content query --uri content://sms --projection _id:address:body:date:read:type --where 'date > {cutoff}'"
+        ),
     )?;
 
     if text.contains("SecurityException") || text.contains("Permission Denial") {
@@ -420,8 +429,10 @@ fn list_files(serial: String, path: String) -> Result<Vec<RemoteFile>, String> {
         return Err("only /sdcard paths are allowed".to_string());
     }
 
-    let escaped = path.replace('\'', "'\\''");
-    let text = adb_shell(&serial, &format!("ls -la '{escaped}'"))?;
+    let normalized = path.trim_end_matches('/');
+    let target = format!("{normalized}/");
+    let escaped = target.replace('\'', "'\\''");
+    let text = adb_shell(&serial, &format!("ls -laL '{escaped}'"))?;
     let mut files = Vec::new();
 
     for line in text.lines() {
@@ -436,12 +447,15 @@ fn list_files(serial: String, path: String) -> Result<Vec<RemoteFile>, String> {
         }
 
         let permissions = parts[0];
+        if permissions.starts_with('l') {
+            continue;
+        }
         let is_dir = permissions.starts_with('d');
         let size = parts[4].parse::<u64>().unwrap_or(0);
         let modified = format!("{} {}", parts[5], parts[6]);
         let name = parts[7..].join(" ");
 
-        if name == "." || name == ".." {
+        if name == "." || name == ".." || name.contains(" -> ") {
             continue;
         }
 

@@ -41,7 +41,14 @@ export function TopBar({
   const { t, lang, setLang } = useI18n();
 
   return (
-    <div className="chrome">
+    <>
+      <div
+        className="chrome-drag"
+        data-tauri-drag-region
+        onDoubleClick={() => void toggleMaximizeWindow()}
+        aria-hidden="true"
+      />
+      <div className="chrome">
       <nav
         className="chrome-nav"
         aria-label="Primary"
@@ -143,6 +150,7 @@ export function TopBar({
           <X size={13} />
         </button>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
