@@ -103,6 +103,7 @@ const messages: Record<string, { zh: string; en: string }> = {
   },
   "overview.viewMessage": { zh: "查看短信", en: "View message" },
   "overview.dismiss": { zh: "忽略", en: "Dismiss" },
+  "overview.justNow": { zh: "刚刚", en: "Just now" },
   "overview.transport": { zh: "传输方式", en: "Transport" },
   "overview.adb": { zh: "ADB 版本", en: "ADB version" },
   "overview.latency": { zh: "延迟", en: "Latency" },

@@ -59,7 +59,7 @@ If the query returns `SecurityException`, the device does not allow granting `RE
 
 ## SMS notifications
 
-While a phone is connected, the app polls the SMS provider in the background (every 6 seconds) for incoming messages newer than the last seen one. New messages show up as a rich in-app card and a Windows notification; if a verification code is detected it can be copied from the card, and the card links straight to the conversation. The first run only looks back a few minutes, so historical messages are not replayed.
+While a phone is connected, the app polls the SMS provider in the background (every 6 seconds) for incoming messages newer than the last seen one. New messages show up as a rich in-app card and a Windows notification. Verification codes also surface in the Overview banner, can be copied from either place, and link straight to the conversation. The first run only looks back a few minutes, so historical messages are not replayed.
 
 In Settings → Notifications you can turn notifications off or hide message content and codes. The nav badge counts messages received during the current app session and clears when the Messages page is opened.
 

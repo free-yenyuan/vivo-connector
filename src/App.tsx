@@ -8,6 +8,7 @@ import {
   extractCode,
   getDeviceInfo,
   listDevices,
+  querySms,
   senderName,
   toDevice,
   type SmsEvent,
@@ -20,7 +21,7 @@ import {
   smsSince,
 } from "./lib/sms";
 import { isTauri } from "./lib/tauri";
-import type { Device, PageId, SmsNoticeData } from "./types";
+import type { Device, PageId, SmsNoticeData, VerificationCode } from "./types";
 import { TopBar } from "./components/TopBar";
 import { Overview } from "./pages/Overview";
 import { Mirror } from "./pages/Mirror";
@@ -29,6 +30,8 @@ import { Messages } from "./pages/Messages";
 import { Settings } from "./pages/Settings";
 import { Toast } from "./components/Toast";
 import { SmsNotice } from "./components/SmsNotice";
+
+const CODE_SEED_WINDOW_MS = 60 * 60 * 1000;
 
 function formatFailure(error: unknown) {
   const text = String(error).replace(/\s+/g, " ").trim();
@@ -48,8 +51,13 @@ export default function App() {
   const [smsNotice, setSmsNotice] = useState<SmsNoticeData | null>(null);
   const [smsVersion, setSmsVersion] = useState(0);
   const [smsFocus, setSmsFocus] = useState<string | null>(null);
+  const [latestCode, setLatestCode] = useState<VerificationCode | null>(() =>
+    isTauri() ? null : verificationCode,
+  );
   const toastTimer = useRef<number | undefined>(undefined);
   const smsNoticeTimer = useRef<number | undefined>(undefined);
+  const latestCodeRef = useRef<VerificationCode | null>(null);
+  const codeSeedRef = useRef<string | null>(null);
   const contentRef = useRef<HTMLElement | null>(null);
   const pausedRef = useRef(false);
   const scanningRef = useRef(false);
@@ -68,6 +76,12 @@ export default function App() {
   useEffect(() => {
     if (page === "messages") setUnreadCount(0);
   }, [page]);
+
+  useEffect(() => {
+    if (connected) return;
+    latestCodeRef.current = null;
+    setLatestCode(null);
+  }, [connected]);
 
   useEffect(() => {
     if (
@@ -112,11 +126,50 @@ export default function App() {
     [lang, t],
   );
 
-  const openSmsNotice = useCallback(() => {
-    setSmsFocus(smsNotice?.address ?? null);
+  const applySmsCode = useCallback(
+    (row: SmsRow) => {
+      const code = extractCode(row.body);
+      if (!code) return;
+
+      const current = latestCodeRef.current;
+      if (current?.date && current.date > row.date) return;
+
+      const time =
+        Date.now() - row.date < 60_000
+          ? t("overview.justNow")
+          : new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", {
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            }).format(new Date(row.date));
+
+      const next: VerificationCode = {
+        code,
+        sender: senderName(row.address),
+        address: row.address,
+        time,
+        threadId: row.address,
+        date: row.date,
+      };
+
+      latestCodeRef.current = next;
+      setLatestCode(next);
+    },
+    [lang, t],
+  );
+
+  const applySmsCodeRef = useRef(applySmsCode);
+  applySmsCodeRef.current = applySmsCode;
+
+  const openMessages = useCallback((address?: string | null) => {
+    setSmsFocus(address || null);
     setPage("messages");
     setSmsNotice(null);
-  }, [smsNotice]);
+  }, []);
+
+  const openSmsNotice = useCallback(() => {
+    openMessages(smsNotice?.address ?? null);
+  }, [openMessages, smsNotice]);
 
   const copySmsCode = useCallback(async () => {
     const code = smsNotice?.code;
@@ -170,6 +223,8 @@ export default function App() {
       if (pageRef.current !== "messages") {
         setUnreadCount((value) => value + count);
       }
+      const codeRow = payload.rows.find((row) => extractCode(row.body));
+      if (codeRow) applySmsCode(codeRow);
       if (!smsNotifyEnabled()) return;
       showSmsNotice(payload.rows, count);
     });
@@ -178,7 +233,7 @@ export default function App() {
       disposed = true;
       void smsListener.then((dispose) => dispose());
     };
-  }, [showSmsNotice]);
+  }, [applySmsCode, showSmsNotice]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -200,6 +255,34 @@ export default function App() {
       void invoke("stop_sms_watch").catch(() => {});
     };
   }, [serial, lang]);
+
+  useEffect(() => {
+    if (!isTauri() || !serial) return;
+    if (codeSeedRef.current === serial) return;
+    codeSeedRef.current = serial;
+
+    let cancelled = false;
+    void querySms(serial)
+      .then((rows) => {
+        if (cancelled) return;
+        const cutoff = Date.now() - CODE_SEED_WINDOW_MS;
+        const row = rows.find(
+          (item) =>
+            item.direction === "in" &&
+            item.date >= cutoff &&
+            Boolean(extractCode(item.body)),
+        );
+        if (row) applySmsCodeRef.current(row);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (codeSeedRef.current === serial) {
+        codeSeedRef.current = null;
+      }
+    };
+  }, [serial]);
 
   useEffect(() => {
     return () => window.clearTimeout(smsNoticeTimer.current);
@@ -385,7 +468,8 @@ export default function App() {
               onNavigate={setPage}
               onConnect={connect}
               onDisconnect={disconnect}
-              verificationCode={verificationCode}
+              verificationCode={latestCode}
+              onOpenMessages={openMessages}
               notify={notify}
             />
           ) : null}

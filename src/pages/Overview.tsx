@@ -9,7 +9,7 @@ import {
   Usb,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import type { Device, PageId, VerificationCode } from "../types";
 import { PhoneFrame } from "../components/PhoneFrame";
@@ -22,6 +22,7 @@ export function Overview({
   onConnect,
   onDisconnect,
   verificationCode,
+  onOpenMessages,
   notify,
 }: {
   device: Device;
@@ -29,7 +30,8 @@ export function Overview({
   onNavigate: (page: PageId) => void;
   onConnect: () => void;
   onDisconnect: () => void;
-  verificationCode: VerificationCode;
+  verificationCode: VerificationCode | null;
+  onOpenMessages: (address: string) => void;
   notify: (message: string) => void;
 }) {
   const { t } = useI18n();
@@ -42,7 +44,12 @@ export function Overview({
         )
       : 0;
 
+  useEffect(() => {
+    setShowCode(true);
+  }, [verificationCode?.code, verificationCode?.address, verificationCode?.date]);
+
   const copyCode = async () => {
+    if (!verificationCode) return;
     try {
       await navigator.clipboard.writeText(verificationCode.code);
     } catch {}
@@ -234,7 +241,7 @@ export function Overview({
         </aside>
       </div>
 
-      {connected && showCode ? (
+      {connected && verificationCode && showCode ? (
         <section className="code-banner" role="status" aria-live="polite">
           <span className="code-banner-icon">
             <KeyRound size={17} />
@@ -254,7 +261,7 @@ export function Overview({
           <div className="code-banner-actions">
             <button
               className="btn ghost"
-              onClick={() => onNavigate("messages")}
+              onClick={() => onOpenMessages(verificationCode.address)}
             >
               <MessageSquare size={14} />
               {t("overview.viewMessage")}
