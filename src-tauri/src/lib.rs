@@ -1,6 +1,9 @@
+mod mirror;
+
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -76,7 +79,9 @@ fn app_info() -> AppInfo {
     }
 }
 
-fn find_adb() -> Result<PathBuf, String> {
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+pub(crate) fn find_adb() -> Result<PathBuf, String> {
     if let Ok(value) = env::var("ADB_PATH") {
         let path = PathBuf::from(value);
         if path.exists() {
@@ -86,6 +91,7 @@ fn find_adb() -> Result<PathBuf, String> {
 
     if Command::new("adb")
         .arg("version")
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map(|output| output.status.success())
         .unwrap_or(false)
@@ -134,6 +140,7 @@ fn run_adb(args: &[&str]) -> Result<String, String> {
     let adb = find_adb()?;
     let output = Command::new(adb)
         .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|error| format!("failed to run adb: {error}"))?;
 
@@ -526,13 +533,22 @@ pub fn run() {
                 }
             }
         })
+        .manage(mirror::MirrorState::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
             list_devices,
             get_device_info,
             query_sms,
-            list_files
+            list_files,
+            mirror::start_mirror,
+            mirror::update_mirror_rect,
+            mirror::stop_mirror
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running vivo-connector");
+        .build(tauri::generate_context!())
+        .expect("error while running vivo-connector")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                mirror::shutdown(app);
+            }
+        });
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { device, verificationCode } from "./mock/data";
+import { useI18n } from "./i18n";
 import { useTheme } from "./hooks/useTheme";
 import { getDeviceInfo, listDevices, toDevice } from "./lib/adb";
 import { isTauri } from "./lib/tauri";
@@ -12,7 +13,14 @@ import { Messages } from "./pages/Messages";
 import { Settings } from "./pages/Settings";
 import { Toast } from "./components/Toast";
 
+function formatFailure(error: unknown) {
+  const text = String(error).replace(/\s+/g, " ").trim();
+  if (!text) return "unknown error";
+  return text.length > 180 ? `${text.slice(0, 177)}...` : text;
+}
+
 export default function App() {
+  const { t } = useI18n();
   const { theme, setTheme, resolved } = useTheme();
   const [page, setPage] = useState<PageId>("overview");
   const [connected, setConnected] = useState(() => !isTauri());
@@ -21,6 +29,13 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const contentRef = useRef<HTMLElement | null>(null);
+  const pausedRef = useRef(false);
+  const scanningRef = useRef(false);
+  const connectedRef = useRef(connected);
+  const serialRef = useRef(serial);
+  const lastFailureRef = useRef<string | null>(null);
+  connectedRef.current = connected;
+  serialRef.current = serial;
 
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0 });
@@ -41,35 +56,111 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
 
-  const scan = useCallback(async () => {
+  const failConnection = useCallback(
+    (error: unknown) => {
+      if (pausedRef.current) return;
+      setConnected(false);
+      connectedRef.current = false;
+      setSerial(null);
+      serialRef.current = null;
+      setLiveDevice(null);
+      setPage("overview");
+
+      const reason = formatFailure(error);
+      if (lastFailureRef.current !== reason) {
+        lastFailureRef.current = reason;
+        notify(t("toast.connectFailedDetail", { reason }));
+      }
+    },
+    [notify, t],
+  );
+
+  const scan = useCallback(
+    async (manual = false) => {
+      if (!isTauri()) {
+        setConnected(true);
+        return;
+      }
+      if (pausedRef.current || scanningRef.current) return;
+
+      scanningRef.current = true;
+      try {
+        const devices = await listDevices();
+        if (pausedRef.current) return;
+
+        const active = devices.find((item) => item.state === "device");
+        if (!active) {
+          if (connectedRef.current) {
+            setConnected(false);
+            connectedRef.current = false;
+            setSerial(null);
+            serialRef.current = null;
+            setLiveDevice(null);
+            setPage("overview");
+          } else {
+            setSerial(null);
+            serialRef.current = null;
+            setLiveDevice(null);
+            setConnected(false);
+          }
+
+          const pending = devices.find(
+            (item) =>
+              item.state === "unauthorized" || item.state === "offline",
+          );
+          if (pending) {
+            const reason = t("toast.unauthorized");
+            if (lastFailureRef.current !== reason) {
+              lastFailureRef.current = reason;
+              notify(t("toast.connectFailedDetail", { reason }));
+            }
+          } else if (manual) {
+            const reason = t("toast.noDevice");
+            if (lastFailureRef.current !== reason) {
+              lastFailureRef.current = reason;
+              notify(t("toast.connectFailedDetail", { reason }));
+            }
+          } else {
+            lastFailureRef.current = null;
+          }
+          return;
+        }
+
+        if (connectedRef.current && serialRef.current === active.serial) {
+          return;
+        }
+
+        const info = await getDeviceInfo(active.serial);
+        if (pausedRef.current) return;
+
+        const nextDevice = toDevice(info);
+        setSerial(active.serial);
+        serialRef.current = active.serial;
+        setLiveDevice(nextDevice);
+        setConnected(true);
+        connectedRef.current = true;
+        lastFailureRef.current = null;
+        notify(t("toast.connectSuccess"));
+      } catch (error) {
+        failConnection(error);
+      } finally {
+        scanningRef.current = false;
+      }
+    },
+    [failConnection, notify, t],
+  );
+
+  useEffect(() => {
     if (!isTauri()) {
       setConnected(true);
       return;
     }
 
-    try {
-      const devices = await listDevices();
-      const active = devices.find((item) => item.state === "device");
-      if (!active) {
-        setSerial(null);
-        setLiveDevice(null);
-        setConnected(false);
-        return;
-      }
-
-      const info = await getDeviceInfo(active.serial);
-      setSerial(active.serial);
-      setLiveDevice(toDevice(info));
-      setConnected(true);
-    } catch {
-      setSerial(null);
-      setLiveDevice(null);
-      setConnected(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isTauri()) void scan();
+    void scan();
+    const timer = window.setInterval(() => {
+      void scan();
+    }, 3000);
+    return () => window.clearInterval(timer);
   }, [scan]);
 
   useEffect(() => {
@@ -102,11 +193,18 @@ export default function App() {
   };
 
   const connect = () => {
-    void scan();
+    pausedRef.current = false;
+    lastFailureRef.current = null;
+    void scan(true);
   };
   const disconnect = () => {
+    pausedRef.current = true;
+    lastFailureRef.current = null;
     setConnected(false);
+    connectedRef.current = false;
     setSerial(null);
+    serialRef.current = null;
+    setLiveDevice(null);
     setPage("overview");
   };
 
@@ -137,7 +235,7 @@ export default function App() {
               notify={notify}
             />
           ) : null}
-          {page === "mirror" ? <Mirror notify={notify} /> : null}
+          {page === "mirror" ? <Mirror notify={notify} serial={serial} /> : null}
           {page === "files" ? (
             <Files
               notify={notify}

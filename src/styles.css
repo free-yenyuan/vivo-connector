@@ -169,7 +169,7 @@ svg {
 
 .content-inner {
   width: 100%;
-  max-width: 1280px;
+  max-width: 1440px;
   margin: 0 auto;
   padding: 92px 40px 48px;
   animation: page-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -1194,7 +1194,7 @@ svg {
   display: grid;
   flex: 1;
   place-items: center;
-  padding: 18px 0 8px;
+  padding: 12px 0 4px;
 }
 
 .stage-phone-glow {
@@ -1724,8 +1724,9 @@ svg {
 
 .phone-frame {
   position: relative;
-  width: 224px;
-  height: 462px;
+  width: auto;
+  height: clamp(360px, 60vh, 760px);
+  aspect-ratio: 224 / 462;
   flex-shrink: 0;
   padding: 7px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1738,7 +1739,8 @@ svg {
 
 .phone-frame.large {
   width: auto;
-  height: clamp(320px, calc(100vh - 380px), 560px);
+  height: calc(100% - 32px);
+  max-height: 900px;
   aspect-ratio: 318 / 656;
   padding: 8px;
   border-radius: 52px;
@@ -1880,7 +1882,7 @@ svg {
   margin-left: 18px;
   color: rgba(250, 252, 242, 0.96);
   font-family: var(--font-display);
-  font-size: 48px;
+  font-size: clamp(44px, 6.4vh, 72px);
   font-weight: 300;
   letter-spacing: -0.07em;
   line-height: 1;
@@ -1888,7 +1890,7 @@ svg {
 
 .phone-frame.large .phone-clock {
   margin-left: 20px;
-  font-size: 54px;
+  font-size: clamp(54px, 7vh, 86px);
 }
 
 .phone-date {
@@ -1896,7 +1898,7 @@ svg {
   z-index: 1;
   margin: 7px 0 0 22px;
   color: rgba(240, 244, 231, 0.58);
-  font-size: 9.5px;
+  font-size: clamp(9.5px, 1.1vh, 13px);
   letter-spacing: 0.02em;
 }
 
@@ -2123,6 +2125,94 @@ svg {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   filter: blur(80px);
   pointer-events: none;
+}
+
+.mirror-live-host {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 9 / 20;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  background: #000;
+  box-shadow:
+    0 30px 70px rgba(0, 0, 0, 0.5),
+    0 0 0 6px rgba(0, 0, 0, 0.25);
+}
+
+.mirror-live-host.is-landscape {
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+}
+
+.mirror-live-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: rgba(240, 244, 231, 0.66);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.mirror-spinner {
+  animation: mirror-spin 1s linear infinite;
+}
+
+.mirror-empty {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  max-width: 320px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.mirror-empty-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 4px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-2));
+  color: var(--accent);
+}
+
+.mirror-empty strong {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mirror-empty p {
+  margin: 0 0 8px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.field-hint {
+  margin: 2px 0 0;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+@keyframes mirror-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .mirror-foot {
