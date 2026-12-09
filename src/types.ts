@@ -81,6 +81,16 @@ export interface VerificationCode {
   threadId: string;
 }
 
+export interface SmsNoticeData {
+  id: string;
+  sender: string;
+  address: string;
+  body: string;
+  code?: string;
+  time: string;
+  count: number;
+}
+
 export interface ActivityItem {
   id: string;
   kind: "message" | "file" | "link";

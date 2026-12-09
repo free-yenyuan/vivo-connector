@@ -50,6 +50,11 @@ export interface RemoteFile {
   modified: string;
 }
 
+export interface SmsEvent {
+  rows: SmsRow[];
+  count: number;
+}
+
 export function canUseAdb() {
   return isTauri();
 }
@@ -141,10 +146,14 @@ function formatMessageTime(date: Date, lang: "zh" | "en", now: Date) {
   return `${formatDayLabel(date, lang, now)} ${formatClock(date, lang)}`;
 }
 
-function extractCode(body: string) {
+export function extractCode(body: string) {
   if (!/验证码|校验码|动态码|verification code/i.test(body)) return undefined;
   const match = body.match(/\b(\d{4,8})\b/);
   return match?.[1];
+}
+
+export function senderName(address: string) {
+  return carrierNames[address] ?? address;
 }
 
 export function rowsToThreads(

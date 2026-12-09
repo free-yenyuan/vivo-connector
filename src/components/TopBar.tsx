@@ -81,7 +81,7 @@ export function TopBar({
               >
                 {t(item.labelKey)}
                 {item.id === "messages" && unread > 0 && !disabled ? (
-                  <span className="chrome-badge">{unread}</span>
+                  <span className="chrome-badge">{unread > 99 ? "99+" : unread}</span>
                 ) : null}
               </button>
             );

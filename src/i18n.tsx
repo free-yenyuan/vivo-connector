@@ -241,6 +241,19 @@ const messages: Record<string, { zh: string; en: string }> = {
   "messages.select": { zh: "选择一条会话", en: "Select a conversation" },
   "messages.unread": { zh: "未读", en: "unread" },
   "messages.count": { zh: "条短信", en: "messages" },
+  "sms.codeLabel": { zh: "验证码", en: "Code" },
+  "sms.newMessage": { zh: "新短信", en: "New SMS" },
+  "sms.hiddenBody": {
+    zh: "收到一条新短信，打开应用查看。",
+    en: "New message received. Open the app to view.",
+  },
+  "sms.more": { zh: "另有 {count} 条新短信", en: "{count} more new messages" },
+  "sms.view": { zh: "查看短信", en: "View messages" },
+  "sms.testSender": { zh: "招商银行", en: "China Merchants Bank" },
+  "sms.testBody": {
+    zh: "您正在进行账户登录验证，验证码 482913，5 分钟内有效。请勿向他人透露。",
+    en: "Your verification code is 482913. It expires in 5 minutes. Never share it.",
+  },
 
   "settings.eyebrow": { zh: "设置 / SETTINGS", en: "SETTINGS" },
   "settings.desc": {
@@ -252,6 +265,7 @@ const messages: Record<string, { zh: string; en: string }> = {
   "settings.nav.mirror": { zh: "镜像", en: "Mirror" },
   "settings.nav.audio": { zh: "声音", en: "Audio" },
   "settings.nav.clipboard": { zh: "剪贴板", en: "Clipboard" },
+  "settings.nav.notifications": { zh: "通知", en: "Notifications" },
   "settings.nav.tray": { zh: "托盘", en: "Tray" },
   "settings.nav.about": { zh: "关于", en: "About" },
   "settings.localOnly": { zh: "仅本机", en: "Only local" },
@@ -289,6 +303,33 @@ const messages: Record<string, { zh: string; en: string }> = {
   "settings.clipboard.syncHint": { zh: "仅文本，双向同步", en: "Text only, both directions" },
   "settings.clipboard.background": { zh: "后台保持同步", en: "Sync in background" },
   "settings.clipboard.backgroundHint": { zh: "使用无画面会话，占用更低", en: "Uses a video-less session" },
+  "settings.notifications.section": { zh: "短信通知", en: "SMS notifications" },
+  "settings.notifications.note": {
+    zh: "收到新短信时显示应用内提示和 Windows 通知。",
+    en: "Show an in-app card and a Windows notification for new SMS.",
+  },
+  "settings.notifications.enable": { zh: "新短信通知", en: "New SMS notifications" },
+  "settings.notifications.enableHint": {
+    zh: "应用在托盘时也会提示",
+    en: "Works while the app is in the tray",
+  },
+  "settings.notifications.preview": {
+    zh: "显示短信内容和验证码",
+    en: "Show message content and codes",
+  },
+  "settings.notifications.previewHint": {
+    zh: "关闭后只提示收到新短信",
+    en: "Off only announces that a message arrived",
+  },
+  "settings.notifications.test": { zh: "测试通知", en: "Test notification" },
+  "settings.notifications.testHint": {
+    zh: "发送一条示例短信提示",
+    en: "Send a sample SMS notice",
+  },
+  "settings.notifications.testAction": {
+    zh: "发送测试通知",
+    en: "Send test",
+  },
   "settings.tray.window": { zh: "窗口", en: "Window" },
   "settings.tray.closeToTray": { zh: "关闭时最小化到托盘", en: "Close to tray" },
   "settings.tray.closeToTrayHint": { zh: "点击关闭按钮不退出应用", en: "The close button hides the app" },

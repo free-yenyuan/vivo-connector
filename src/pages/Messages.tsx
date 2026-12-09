@@ -19,9 +19,15 @@ import { StatusPill } from "../components/StatusPill";
 export function Messages({
   notify,
   serial,
+  refreshKey = 0,
+  focusAddress = null,
+  onFocusHandled,
 }: {
   notify: (message: string) => void;
   serial: string | null;
+  refreshKey?: number;
+  focusAddress?: string | null;
+  onFocusHandled?: () => void;
 }) {
   const { t, lang } = useI18n();
   const [activeId, setActiveId] = useState(mockThreads[0]?.id ?? "");
@@ -65,9 +71,16 @@ export function Messages({
     return () => {
       cancelled = true;
     };
-  }, [serial, lang]);
+  }, [serial, lang, refreshKey]);
 
   const displayThreads = liveThreads ?? mockThreads;
+
+  useEffect(() => {
+    if (!focusAddress) return;
+    if (!displayThreads.some((thread) => thread.id === focusAddress)) return;
+    setActiveId(focusAddress);
+    onFocusHandled?.();
+  }, [displayThreads, focusAddress, onFocusHandled]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();

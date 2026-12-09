@@ -1,6 +1,12 @@
-import { Github, RefreshCw, Router } from "lucide-react";
+import { Bell, Github, RefreshCw, Router } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
+import {
+  setSmsNotifyEnabled,
+  setSmsPreviewEnabled,
+  smsNotifyEnabled,
+  smsPreviewEnabled,
+} from "../lib/sms";
 import type { Theme } from "../types";
 import { PageBar } from "../components/PageBar";
 import { Segmented } from "../components/Segmented";
@@ -12,6 +18,7 @@ type SettingsSection =
   | "mirror"
   | "audio"
   | "clipboard"
+  | "notifications"
   | "tray"
   | "about";
 
@@ -24,6 +31,7 @@ const sections: {
   { id: "mirror", labelKey: "settings.nav.mirror" },
   { id: "audio", labelKey: "settings.nav.audio" },
   { id: "clipboard", labelKey: "settings.nav.clipboard" },
+  { id: "notifications", labelKey: "settings.nav.notifications" },
   { id: "tray", labelKey: "settings.nav.tray" },
   { id: "about", labelKey: "settings.nav.about" },
 ];
@@ -72,10 +80,14 @@ export function Settings({
   theme,
   setTheme,
   notify,
+  onTestSms,
+  onSmsSettingsChange,
 }: {
   theme: Theme;
   setTheme: (theme: Theme) => void;
   notify: (message: string) => void;
+  onTestSms: () => void;
+  onSmsSettingsChange: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
   const [section, setSection] = useState<SettingsSection>("connection");
@@ -90,6 +102,8 @@ export function Settings({
   const [mute, setMute] = useState(false);
   const [clipboard, setClipboard] = useState(true);
   const [background, setBackground] = useState(true);
+  const [smsNotify, setSmsNotifyState] = useState(smsNotifyEnabled);
+  const [smsPreview, setSmsPreviewState] = useState(smsPreviewEnabled);
   const [closeToTray, setCloseToTray] = useState(true);
   const [autostart, setAutostart] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(
@@ -100,6 +114,18 @@ export function Settings({
     setReduceMotion(next);
     localStorage.setItem("vc-motion", next ? "reduce" : "full");
     document.documentElement.dataset.motion = next ? "reduce" : "full";
+  };
+
+  const updateSmsNotify = (next: boolean) => {
+    setSmsNotifyState(next);
+    setSmsNotifyEnabled(next);
+    onSmsSettingsChange();
+  };
+
+  const updateSmsPreview = (next: boolean) => {
+    setSmsPreviewState(next);
+    setSmsPreviewEnabled(next);
+    onSmsSettingsChange();
   };
 
   return (
@@ -327,6 +353,43 @@ export function Settings({
                   onChange={setBackground}
                   label={t("settings.clipboard.background")}
                 />
+              </SettingRow>
+            </SettingsSectionCard>
+          ) : null}
+
+          {section === "notifications" ? (
+            <SettingsSectionCard
+              title={t("settings.notifications.section")}
+              description={t("settings.notifications.note")}
+            >
+              <SettingRow
+                title={t("settings.notifications.enable")}
+                hint={t("settings.notifications.enableHint")}
+              >
+                <Toggle
+                  checked={smsNotify}
+                  onChange={updateSmsNotify}
+                  label={t("settings.notifications.enable")}
+                />
+              </SettingRow>
+              <SettingRow
+                title={t("settings.notifications.preview")}
+                hint={t("settings.notifications.previewHint")}
+              >
+                <Toggle
+                  checked={smsPreview}
+                  onChange={updateSmsPreview}
+                  label={t("settings.notifications.preview")}
+                />
+              </SettingRow>
+              <SettingRow
+                title={t("settings.notifications.test")}
+                hint={t("settings.notifications.testHint")}
+              >
+                <button className="btn ghost tiny" onClick={onTestSms}>
+                  <Bell size={13} />
+                  {t("settings.notifications.testAction")}
+                </button>
               </SettingRow>
             </SettingsSectionCard>
           ) : null}
