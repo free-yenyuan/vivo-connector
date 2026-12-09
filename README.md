@@ -1,5 +1,7 @@
 # vivo-connector
 
+English | [简体中文](README.zh-CN.md)
+
 A lightweight Windows desktop bridge for an iQOO 12 Pro (and other Android devices): live screen, mouse and keyboard control, system audio, read-only SMS, file management, and clipboard sharing.
 
 Built with Tauri 2, Rust, React 19 and scrcpy.
