@@ -1,0 +1,82 @@
+# vivo-connector
+
+[English](README.md) | 简体中文
+
+面向 iQOO 12 Pro（以及其他 Android 手机）的轻量 Windows 桌面桥接工具：实时投屏、鼠标键盘控制、系统声音、只读短信、文件管理、剪贴板共享。
+
+基于 Tauri 2、Rust、React 19 和 scrcpy 构建。
+
+> 状态：USB 自动连接、设备信息、只读短信、手机文件列表、带声音和输入的实时投屏均已接通。文件传输和剪贴板同步是下一个里程碑。
+
+## 功能
+
+- **总览** — 设备展示、连接信息、电池/存储、开始镜像；收到短信验证码时显示提示条。未连接手机时显示简短的 USB 连接指引，并禁用仅设备可用的导航。
+- **镜像** — 实时画面嵌入镜像画布，支持系统声音、鼠标键盘控制、串流设置和输入开关，自动适配横竖屏。
+- **文件** — 手机 / 电脑双栏、存储空间、传输队列、拖放目标。
+- **短信** — 只读收件箱、会话视图、搜索、验证码复制。
+- **设置** — 连接、外观、镜像、声音、剪贴板、托盘、关于。
+- **外壳** — 顶部导航、自定义窗口按钮、托盘菜单、关闭到托盘、浅色/深色/跟随系统、中英文切换。
+
+## 环境要求
+
+- Windows 10/11（WebView2 运行时）
+- Node.js 22+
+- Rust 1.80+
+- Android SDK Platform-Tools（`adb`），用于读取真实设备数据
+- scrcpy 5.x，用于镜像：`winget install Genymobile.scrcpy`
+- 已开启 USB 调试的手机
+
+## 运行
+
+```powershell
+npm install
+npm run dev          # 浏览器预览 http://localhost:1420
+npm run tauri dev    # 原生桌面窗口
+```
+
+浏览器预览使用模拟数据。Tauri 后端提供 `app_info`、`list_devices`、`get_device_info`、`query_sms`、`list_files`、`start_mirror`、`update_mirror_rect` 和 `stop_mirror`；分页和文件传输随后接入。
+
+`adb` 会从 `ADB_PATH`、`PATH`、WinGet 或 Android SDK 路径中查找。`scrcpy` 会从 `SCRCPY_PATH`、应用目录、`PATH` 或 WinGet 包目录中查找。镜像把 scrcpy 窗口作为应用窗口的原生子窗口嵌入，因此会跟随窗口缩放和移动；串流选项在下次开始镜像时生效。
+
+## 构建
+
+```powershell
+npm run tauri build
+```
+
+Windows 安装包输出到 `src-tauri/target/release/bundle/nsis/`。
+
+## 短信权限
+
+只读短信使用系统已有的 `shell` 包，不安装任何 APK。
+
+```powershell
+adb shell pm grant com.android.shell android.permission.READ_SMS
+adb shell "content query --uri content://sms/inbox --projection address:body:date"
+```
+
+如果查询返回 `SecurityException`，说明设备不允许给 `shell` 包授予 `READ_SMS`，短信功能只能退回到仅通知捕获。
+
+## 设计
+
+UI 规则见 [`docs/ui-standard.md`](docs/ui-standard.md)：每页只做一件事、紧凑的 `PageBar`、不重复导航、不写装饰性标签、每页一个主操作，未连接手机时禁用仅设备可用的标签页。
+
+- 浅色与深色主题，默认跟随系统。
+- 中英文案，包括托盘标签。
+- 暖纸色/石墨色上的钴蓝信号色；不使用紫色，不使用图库配图。
+- 浮动胶囊导航；没有常驻侧栏，也没有全局搜索框。
+- 关闭按钮隐藏到托盘；从托盘菜单退出。
+
+## 路线图
+
+1. [x] USB 设备发现与设备信息。
+2. [x] 基于 `content query` 的只读短信页。
+3. [x] 通过 scrcpy 实现实时镜像：视频、系统声音、鼠标键盘、嵌入窗口。
+4. 手机文件列表已接通；文件上传/下载和本地文件浏览是下一步。
+5. 剪贴板同步、后台仅控制会话、内置 scrcpy 运行时。
+6. Wi-Fi 配对与同一局域网自动连接。
+7. 公开发布 GitHub Release、未签名安装包 + SHA-256，之后再做代码签名。
+
+## 安全
+
+无账号、无遥测、无云端。短信和文件数据只在手机与本机之间通过 ADB 传输。许可证见 `LICENSE`（MIT）。

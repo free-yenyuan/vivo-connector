@@ -30,15 +30,21 @@ export function Messages({
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!canUseAdb() || !serial) {
       setLiveThreads(null);
       setError(null);
+      setLoading(false);
       return;
     }
 
     let cancelled = false;
+    setLoading(true);
+    setLiveThreads([]);
+    setError(null);
+
     querySms(serial)
       .then((rows) => {
         if (!cancelled) {
@@ -51,6 +57,9 @@ export function Messages({
           setLiveThreads([]);
           setError(String(reason));
         }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
 
     return () => {
@@ -88,10 +97,14 @@ export function Messages({
   };
 
   return (
-    <div className="page">
+    <div className="page messages-page">
       <PageBar
         title={t("nav.messages")}
-        meta={`${displayThreads.length} ${t("common.threads")}`}
+        meta={
+          loading
+            ? t("messages.loading")
+            : `${displayThreads.length} ${t("common.threads")}`
+        }
         status={<StatusPill label={t("messages.readOnly")} tone="idle" />}
         actions={
           <>
@@ -148,7 +161,12 @@ export function Messages({
                 </span>
               </button>
             ))}
-            {!filtered.length ? (
+            {loading ? (
+              <div className="thread-empty">
+                <MessageSquare size={18} />
+                <span>{t("messages.loading")}</span>
+              </div>
+            ) : !filtered.length ? (
               <div className="thread-empty">
                 <Search size={18} />
                 <span>{t("messages.noResults")}</span>

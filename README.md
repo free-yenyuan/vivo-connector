@@ -1,15 +1,17 @@
 # vivo-connector
 
+English | [简体中文](README.zh-CN.md)
+
 A lightweight Windows desktop bridge for an iQOO 12 Pro (and other Android devices): live screen, mouse and keyboard control, system audio, read-only SMS, file management, and clipboard sharing.
 
 Built with Tauri 2, Rust, React 19 and scrcpy.
 
-> Status: USB device discovery, device facts, read-only SMS and phone file listing are wired. Screen mirroring, file transfers and clipboard sync are the next milestone.
+> Status: USB auto-connect, device facts, read-only SMS, phone file listing, and live screen mirroring with audio and input are wired. File transfers and clipboard sync are the next milestone.
 
 ## What is here
 
 - **Overview** — device stage, connection facts, battery/storage, start mirror, and a verification-code prompt when an SMS code arrives. When no phone is connected it shows a short USB setup flow and disables device-only navigation.
-- **Mirror** — screen stage, stream settings, input toggles, live stats, drag-to-send hint.
+- **Mirror** — live screen embedded in the mirror canvas, system audio, mouse/keyboard control, stream settings, input toggles, and automatic portrait/landscape fit.
 - **Files** — phone/local dual pane, storage, transfer queue, drop target.
 - **Messages** — read-only inbox, thread view, search, verification-code copy.
 - **Settings** — connection, appearance, mirror, audio, clipboard, tray, about.
@@ -21,6 +23,7 @@ Built with Tauri 2, Rust, React 19 and scrcpy.
 - Node.js 22+
 - Rust 1.80+
 - Android SDK Platform-Tools (`adb`) for the live device work
+- scrcpy 5.x for mirroring: `winget install Genymobile.scrcpy`
 - Phone with USB debugging enabled
 
 ## Run
@@ -31,7 +34,9 @@ npm run dev          # browser preview at http://localhost:1420
 npm run tauri dev    # native desktop window
 ```
 
-The browser preview uses mock data. The Tauri backend exposes `app_info`, `list_devices`, `get_device_info`, `query_sms` and `list_files`; paging, file transfer and mirroring commands come next. `adb` is resolved from `ADB_PATH`, `PATH`, WinGet or the Android SDK path.
+The browser preview uses mock data. The Tauri backend exposes `app_info`, `list_devices`, `get_device_info`, `query_sms`, `list_files`, `start_mirror`, `update_mirror_rect` and `stop_mirror`; paging and file transfer come next.
+
+`adb` is resolved from `ADB_PATH`, `PATH`, WinGet or the Android SDK path. `scrcpy` is resolved from `SCRCPY_PATH`, the app directory, `PATH`, or the WinGet package directory. The mirror embeds the scrcpy window as a native child of the app window, so it follows resizes and window moves; stream options apply the next time the mirror starts.
 
 ## Build
 
@@ -66,9 +71,9 @@ UI rules live in [`docs/ui-standard.md`](docs/ui-standard.md): one job per page,
 
 1. [x] USB device discovery and device facts.
 2. [x] Read-only SMS page backed by `content query`.
-3. Phone file listing is wired; file push/pull and a local file browser are next.
-4. scrcpy 5.0.1 server integration with WebCodecs video, input and system audio.
-5. Clipboard sync, background control-only session.
+3. [x] Live mirror via scrcpy: video, system audio, mouse/keyboard, embedded window.
+4. Phone file listing is wired; file push/pull and a local file browser are next.
+5. Clipboard sync, background control-only session, bundled scrcpy runtime.
 6. Wi-Fi pairing and same-LAN auto-connect.
 7. Public GitHub release, unsigned installer + SHA-256, later code signing.
 

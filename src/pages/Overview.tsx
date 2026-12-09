@@ -70,10 +70,7 @@ export function Overview({
         <div className="overview-actions">
           {connected ? (
             <>
-              <button
-                className="btn ghost"
-                onClick={() => notify(t("toast.refreshed"))}
-              >
+              <button className="btn ghost" onClick={onConnect}>
                 <RefreshCw size={14} />
                 {t("common.reconnect")}
               </button>
@@ -83,10 +80,7 @@ export function Overview({
               </button>
             </>
           ) : (
-            <button
-              className="btn ghost"
-              onClick={() => notify(t("toast.refreshed"))}
-            >
+            <button className="btn ghost" onClick={onConnect}>
               <RefreshCw size={14} />
               {t("overview.scan")}
             </button>
@@ -229,10 +223,7 @@ export function Overview({
               </div>
               <button
                 className="btn primary full"
-                onClick={() => {
-                  onConnect();
-                  notify(t("toast.connected"));
-                }}
+                onClick={onConnect}
               >
                 <Usb size={14} />
                 {t("overview.connect")}
