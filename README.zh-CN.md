@@ -36,7 +36,7 @@ npm run tauri dev    # 原生桌面窗口
 
 浏览器预览使用模拟数据。Tauri 后端提供 `app_info`、`list_devices`、`get_device_info`、`query_sms`、`list_files`、`start_mirror`、`update_mirror_rect` 和 `stop_mirror`；分页和文件传输随后接入。
 
-`adb` 会从 `ADB_PATH`、`PATH`、WinGet 或 Android SDK 路径中查找。`scrcpy` 会从 `SCRCPY_PATH`、应用目录、`PATH` 或 WinGet 包目录中查找。镜像把 scrcpy 窗口作为应用窗口的原生子窗口嵌入，因此会跟随窗口缩放和移动；串流选项在下次开始镜像时生效。
+`adb` 会从 `ADB_PATH`、`PATH`、WinGet 或 Android SDK 路径中查找。`scrcpy` 会从 `SCRCPY_PATH`、应用目录、`PATH` 或 WinGet 包目录中查找。镜像把 scrcpy 窗口作为应用窗口的原生子窗口嵌入，因此会跟随窗口缩放和移动。镜像与串流设置会被记住；在镜像页修改后会自动重连生效，在设置页修改则在下次开始镜像时生效。
 
 ## 构建
 

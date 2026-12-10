@@ -186,8 +186,12 @@ const messages: Record<string, { zh: string; en: string }> = {
   },
   "mirror.native": { zh: "原生", en: "Native" },
   "mirror.restartHint": {
-    zh: "修改串流选项后，重新开始镜像生效",
-    en: "Stream options apply after restarting the mirror",
+    zh: "修改设置后会自动重启镜像以生效",
+    en: "Changes restart the mirror automatically",
+  },
+  "mirror.applying": {
+    zh: "正在应用镜像设置…",
+    en: "Applying mirror settings…",
   },
   "mirror.quality": { zh: "画质", en: "Quality" },
   "mirror.auto": { zh: "自动", en: "Auto" },

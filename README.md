@@ -36,7 +36,7 @@ npm run tauri dev    # native desktop window
 
 The browser preview uses mock data. The Tauri backend exposes `app_info`, `list_devices`, `get_device_info`, `query_sms`, `list_files`, `start_mirror`, `update_mirror_rect` and `stop_mirror`; paging and file transfer come next.
 
-`adb` is resolved from `ADB_PATH`, `PATH`, WinGet or the Android SDK path. `scrcpy` is resolved from `SCRCPY_PATH`, the app directory, `PATH`, or the WinGet package directory. The mirror embeds the scrcpy window as a native child of the app window, so it follows resizes and window moves; stream options apply the next time the mirror starts.
+`adb` is resolved from `ADB_PATH`, `PATH`, WinGet or the Android SDK path. `scrcpy` is resolved from `SCRCPY_PATH`, the app directory, `PATH`, or the WinGet package directory. The mirror embeds the scrcpy window as a native child of the app window, so it follows resizes and window moves. Mirror and stream choices are remembered; changing them on the Mirror page reconnects the mirror automatically, while changes made in Settings apply the next time the mirror starts.
 
 ## Build
 

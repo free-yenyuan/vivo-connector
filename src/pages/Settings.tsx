@@ -1,6 +1,10 @@
 import { Bell, Github, RefreshCw, Router } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
+import {
+  loadMirrorSettings,
+  saveMirrorSettings,
+} from "../lib/mirrorSettings";
 import {
   setSmsNotifyEnabled,
   setSmsPreviewEnabled,
@@ -90,17 +94,18 @@ export function Settings({
   onSmsSettingsChange: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
+  const initialMirror = useRef(loadMirrorSettings()).current;
   const [section, setSection] = useState<SettingsSection>("connection");
   const [autoConnect, setAutoConnect] = useState(true);
   const [reconnect, setReconnect] = useState(true);
   const [usbFirst, setUsbFirst] = useState(true);
-  const [resolution, setResolution] = useState("2560");
-  const [fps, setFps] = useState("60");
-  const [bitrate, setBitrate] = useState("12");
-  const [codec, setCodec] = useState("h264");
-  const [audio, setAudio] = useState(true);
-  const [mute, setMute] = useState(false);
-  const [clipboard, setClipboard] = useState(true);
+  const [resolution, setResolution] = useState(String(initialMirror.maxSize));
+  const [fps, setFps] = useState(String(initialMirror.fps));
+  const [bitrate, setBitrate] = useState(String(initialMirror.bitrate));
+  const [codec, setCodec] = useState(initialMirror.codec);
+  const [audio, setAudio] = useState(initialMirror.audio);
+  const [mute, setMute] = useState(initialMirror.mute);
+  const [clipboard, setClipboard] = useState(initialMirror.clipboard);
   const [background, setBackground] = useState(true);
   const [smsNotify, setSmsNotifyState] = useState(smsNotifyEnabled);
   const [smsPreview, setSmsPreviewState] = useState(smsPreviewEnabled);
@@ -127,6 +132,18 @@ export function Settings({
     setSmsPreviewEnabled(next);
     onSmsSettingsChange();
   };
+
+  useEffect(() => {
+    saveMirrorSettings({
+      maxSize: Number(resolution) || 0,
+      fps: Number(fps) || 60,
+      bitrate: Number(bitrate) || 12,
+      codec: codec === "h265" ? "h265" : "h264",
+      audio,
+      mute,
+      clipboard,
+    });
+  }, [resolution, fps, bitrate, codec, audio, mute, clipboard]);
 
   return (
     <div className="page">
@@ -273,9 +290,9 @@ export function Settings({
                   value={resolution}
                   onChange={(event) => setResolution(event.target.value)}
                 >
-                  <option value="1920">1080p · 1920</option>
-                  <option value="2560">2K · 2560</option>
-                  <option value="1440">原生 · 1440</option>
+                  <option value="1920">1080p</option>
+                  <option value="2560">2K</option>
+                  <option value="0">{t("mirror.native")}</option>
                 </select>
               </SettingRow>
               <SettingRow title={t("settings.mirror.fps")}>
@@ -297,7 +314,12 @@ export function Settings({
                 </select>
               </SettingRow>
               <SettingRow title={t("settings.mirror.codec")}>
-                <select value={codec} onChange={(event) => setCodec(event.target.value)}>
+                <select
+                  value={codec}
+                  onChange={(event) =>
+                    setCodec(event.target.value === "h265" ? "h265" : "h264")
+                  }
+                >
                   <option value="h264">H.264</option>
                   <option value="h265">H.265</option>
                 </select>

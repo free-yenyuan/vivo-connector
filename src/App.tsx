@@ -98,6 +98,16 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
 
+  const navigate = useCallback((next: PageId) => {
+    if (isTauri() && pageRef.current === "mirror" && next !== "mirror") {
+      void invoke("hide_mirror")
+        .catch(() => {})
+        .finally(() => setPage(next));
+    } else {
+      setPage(next);
+    }
+  }, []);
+
   const showSmsNotice = useCallback(
     (rows: SmsRow[], count: number) => {
       const newest = rows[0];
@@ -161,11 +171,14 @@ export default function App() {
   const applySmsCodeRef = useRef(applySmsCode);
   applySmsCodeRef.current = applySmsCode;
 
-  const openMessages = useCallback((address?: string | null) => {
-    setSmsFocus(address || null);
-    setPage("messages");
-    setSmsNotice(null);
-  }, []);
+  const openMessages = useCallback(
+    (address?: string | null) => {
+      setSmsFocus(address || null);
+      navigate("messages");
+      setSmsNotice(null);
+    },
+    [navigate],
+  );
 
   const openSmsNotice = useCallback(() => {
     openMessages(smsNotice?.address ?? null);
@@ -415,12 +428,12 @@ export default function App() {
           "messages",
           "settings",
         ];
-        setPage(pages[Number(event.key) - 1]);
+        navigate(pages[Number(event.key) - 1]);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [navigate]);
 
   const toggleTheme = () => {
     setTheme(resolved === "dark" ? "light" : "dark");
@@ -451,7 +464,7 @@ export default function App() {
     <div className="app-shell">
       <TopBar
         page={page}
-        onNavigate={setPage}
+        onNavigate={navigate}
         device={{ ...currentDevice, connected }}
         unread={unreadCount}
         theme={theme}
@@ -465,7 +478,7 @@ export default function App() {
             <Overview
               device={{ ...currentDevice, connected }}
               connected={connected}
-              onNavigate={setPage}
+              onNavigate={navigate}
               onConnect={connect}
               onDisconnect={disconnect}
               verificationCode={latestCode}

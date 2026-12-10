@@ -546,6 +546,7 @@ pub fn run() {
             mirror::start_mirror,
             mirror::update_mirror_rect,
             mirror::stop_mirror,
+            mirror::hide_mirror,
             sms_watch::start_sms_watch,
             sms_watch::stop_sms_watch,
             sms_watch::update_sms_watch,

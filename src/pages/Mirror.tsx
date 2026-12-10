@@ -10,6 +10,11 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useI18n } from "../i18n";
+import {
+  loadMirrorSettings,
+  saveMirrorSettings,
+  type MirrorSettings,
+} from "../lib/mirrorSettings";
 import { PageBar } from "../components/PageBar";
 import { PhoneFrame } from "../components/PhoneFrame";
 import { StatusPill } from "../components/StatusPill";
@@ -29,6 +34,7 @@ type MirrorOptions = {
   bitrate: number;
   codec: string;
   audio: boolean;
+  mute: boolean;
   mouse: boolean;
   keyboard: boolean;
   clipboard: boolean;
@@ -61,26 +67,29 @@ export function Mirror({
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(
     null,
   );
-  const [audio, setAudio] = useState(true);
-  const [mouse, setMouse] = useState(true);
-  const [keyboard, setKeyboard] = useState(true);
-  const [clipboard, setClipboard] = useState(true);
-  const [resolution, setResolution] = useState("2560");
-  const [fps, setFps] = useState("60");
-  const [bitrate, setBitrate] = useState("12");
-  const [codec, setCodec] = useState("h264");
+  const storedRef = useRef<MirrorSettings>(loadMirrorSettings());
+  const stored = storedRef.current;
+  const [audio, setAudio] = useState(stored.audio);
+  const [mouse, setMouse] = useState(stored.mouse);
+  const [keyboard, setKeyboard] = useState(stored.keyboard);
+  const [clipboard, setClipboard] = useState(stored.clipboard);
+  const [resolution, setResolution] = useState(String(stored.maxSize));
+  const [fps, setFps] = useState(String(stored.fps));
+  const [bitrate, setBitrate] = useState(String(stored.bitrate));
+  const [codec, setCodec] = useState(stored.codec);
   const [dragging, setDragging] = useState(false);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const lastRectRef = useRef<string>("");
   const optionsRef = useRef<MirrorOptions>({
-    maxSize: 2560,
-    fps: 60,
-    bitrate: 12,
-    codec: "h264",
-    audio: true,
-    mouse: true,
-    keyboard: true,
-    clipboard: true,
+    maxSize: stored.maxSize,
+    fps: stored.fps,
+    bitrate: stored.bitrate,
+    codec: stored.codec,
+    audio: stored.audio,
+    mute: stored.mute,
+    mouse: stored.mouse,
+    keyboard: stored.keyboard,
+    clipboard: stored.clipboard,
   });
 
   optionsRef.current = {
@@ -89,14 +98,45 @@ export function Mirror({
     bitrate: Number(bitrate) || 12,
     codec,
     audio,
+    mute: stored.mute,
     mouse,
     keyboard,
     clipboard,
   };
 
+  useEffect(() => {
+    saveMirrorSettings({
+      maxSize: Number(resolution) || 0,
+      fps: Number(fps) || 60,
+      bitrate: Number(bitrate) || 12,
+      codec: codec === "h265" ? "h265" : "h264",
+      audio,
+      mouse,
+      keyboard,
+      clipboard,
+    });
+  }, [resolution, fps, bitrate, codec, audio, mouse, keyboard, clipboard]);
+
   const active = phase === "starting" || phase === "live";
   const live = phase === "live";
   const landscape = Boolean(videoSize && videoSize.width > videoSize.height);
+  const settingsKey = `${resolution}|${fps}|${bitrate}|${codec}|${audio}|${mouse}|${keyboard}|${clipboard}`;
+  const settingsKeyRef = useRef(settingsKey);
+  settingsKeyRef.current = settingsKey;
+  const appliedKeyRef = useRef(settingsKey);
+
+  useEffect(() => {
+    if (phase !== "live") return;
+    if (settingsKey === appliedKeyRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      appliedKeyRef.current = settingsKeyRef.current;
+      notify(t("mirror.applying"));
+      setPhase("starting");
+    }, 700);
+
+    return () => window.clearTimeout(timer);
+  }, [settingsKey, phase, notify, t]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -168,6 +208,7 @@ export function Mirror({
 
     let cancelled = false;
     const rect = readRect(host);
+    appliedKeyRef.current = settingsKeyRef.current;
 
     invoke("start_mirror", {
       serial,
@@ -374,7 +415,12 @@ export function Mirror({
 
             <label className="field">
               <span>{t("mirror.codec")}</span>
-              <select value={codec} onChange={(event) => setCodec(event.target.value)}>
+              <select
+                value={codec}
+                onChange={(event) =>
+                  setCodec(event.target.value === "h265" ? "h265" : "h264")
+                }
+              >
                 <option value="h264">H.264</option>
                 <option value="h265">H.265</option>
               </select>
