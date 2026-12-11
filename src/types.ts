@@ -62,6 +62,7 @@ export interface FileEntry {
   size?: string;
   modified?: string;
   meta?: string;
+  path?: string;
 }
 
 export interface Transfer {
@@ -69,8 +70,9 @@ export interface Transfer {
   name: string;
   direction: "up" | "down";
   progress: number;
-  state: "active" | "done" | "paused";
+  state: "active" | "done" | "paused" | "error";
   size: string;
+  error?: string;
 }
 
 export interface VerificationCode {

@@ -6,13 +6,13 @@ A lightweight Windows desktop bridge for an iQOO 12 Pro (and other Android devic
 
 Built with Tauri 2, Rust, React 19 and scrcpy.
 
-> Status: USB auto-connect, device facts, read-only SMS with new-message notifications, phone file listing, and live screen mirroring with audio and input are wired. File transfers and clipboard sync are the next milestone.
+> Status: USB auto-connect, device facts, read-only SMS with new-message notifications, two-way file browsing and transfers, and live screen mirroring with audio and input are wired. Clipboard sync is the next milestone.
 
 ## What is here
 
 - **Overview** — device stage, connection facts, battery/storage, start mirror, and a verification-code prompt when an SMS code arrives. When no phone is connected it shows a short USB setup flow and disables device-only navigation.
 - **Mirror** — live screen embedded in the mirror canvas, system audio, mouse/keyboard control, stream settings, input toggles, and automatic portrait/landscape fit.
-- **Files** — phone/local dual pane, storage, transfer queue, drop target.
+- **Files** — live phone and computer browsing, upload/download, new folders, progress and transfer queue.
 - **Messages** — read-only inbox, thread view, search, verification-code copy, and in-app plus Windows notifications for new SMS.
 - **Settings** — connection, appearance, mirror, audio, clipboard, SMS notifications, tray, about.
 - **Shell** — top navigation bar, custom window controls, tray menu, close-to-tray, light/dark/system theme, zh/en.
@@ -79,7 +79,7 @@ UI rules live in [`docs/ui-standard.md`](docs/ui-standard.md): one job per page,
 2. [x] Read-only SMS page backed by `content query`.
 3. [x] New SMS notifications: Windows toast, in-app card, verification-code copy.
 4. [x] Live mirror via scrcpy: video, system audio, mouse/keyboard, embedded window.
-5. Phone file listing is wired; file push/pull and a local file browser are next.
+5. [x] Phone and computer file browsing, upload/download, new folders, transfer queue.
 6. Clipboard sync, background control-only session, bundled scrcpy runtime.
 7. Wi-Fi pairing and same-LAN auto-connect.
 8. Public GitHub release, unsigned installer + SHA-256, later code signing.

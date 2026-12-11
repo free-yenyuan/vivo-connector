@@ -224,6 +224,27 @@ const messages: Record<string, { zh: string; en: string }> = {
   "files.localPath": { zh: "此电脑 / 下载", en: "This PC / Downloads" },
   "files.remoteHint": { zh: "手机存储", en: "Phone storage" },
   "files.localHint": { zh: "本地磁盘", en: "Local disk" },
+  "files.thisComputer": { zh: "此电脑", en: "This PC" },
+  "files.open": { zh: "打开", en: "Open" },
+  "files.back": { zh: "返回上一级", en: "Back" },
+  "files.selectFile": {
+    zh: "先在电脑一侧选择文件",
+    en: "Select a file on the computer side first",
+  },
+  "files.folderName": { zh: "文件夹名称", en: "Folder name" },
+  "files.folderCreated": { zh: "文件夹已创建", en: "Folder created" },
+  "files.uploading": { zh: "正在上传 {name}", en: "Uploading {name}" },
+  "files.downloading": { zh: "正在下载 {name}", en: "Downloading {name}" },
+  "files.uploadDone": { zh: "已上传 {name}", en: "Uploaded {name}" },
+  "files.downloadDone": { zh: "已下载 {name}", en: "Downloaded {name}" },
+  "files.transferFailed": {
+    zh: "传输失败：{reason}",
+    en: "Transfer failed: {reason}",
+  },
+  "files.failed": { zh: "失败", en: "Failed" },
+  "files.loading": { zh: "正在读取…", en: "Loading…" },
+  "files.emptyTransfers": { zh: "暂无传输任务", en: "No transfers yet" },
+  "files.noDevice": { zh: "设备未连接", en: "Device is not connected" },
 
   "messages.eyebrow": { zh: "短信 / MESSAGES", en: "MESSAGES" },
   "messages.desc": {

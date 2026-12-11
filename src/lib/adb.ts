@@ -212,7 +212,7 @@ export function rowsToThreads(
     });
 }
 
-function formatBytes(bytes: number) {
+export function formatBytes(bytes: number) {
   if (!bytes) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -222,7 +222,7 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
-function fileKind(name: string): FileKind {
+export function fileKind(name: string): FileKind {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   if (["jpg", "jpeg", "png", "webp", "gif", "heic", "bmp"].includes(ext)) {
     return "image";

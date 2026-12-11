@@ -1,3 +1,4 @@
+mod files;
 mod mirror;
 mod sms_watch;
 
@@ -550,7 +551,12 @@ pub fn run() {
             sms_watch::start_sms_watch,
             sms_watch::stop_sms_watch,
             sms_watch::update_sms_watch,
-            sms_watch::show_sms_notification
+            sms_watch::show_sms_notification,
+            files::list_local_files,
+            files::default_local_dir,
+            files::create_remote_dir,
+            files::start_push,
+            files::start_pull
         ])
         .build(tauri::generate_context!())
         .expect("error while running vivo-connector")
