@@ -140,17 +140,191 @@ pub fn create_remote_dir(serial: String, parent: String, name: String) -> Result
     }
 
     let name = name.trim();
-    if name.is_empty()
-        || name == "."
-        || name == ".."
-        || name.contains('/')
-        || name.contains('\\')
-    {
+    if !valid_name(name) {
         return Err("invalid folder name".to_string());
     }
 
     let path = format!("{}/{}", parent.trim_end_matches('/'), name);
+    if remote_exists(&serial, &path)? {
+        return Err("target already exists".to_string());
+    }
     crate::adb_shell(&serial, &format!("mkdir -p {}", shell_quote(&path)))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn create_local_dir(parent: String, name: String) -> Result<(), String> {
+    let name = name.trim();
+    if !valid_name(name) {
+        return Err("invalid folder name".to_string());
+    }
+
+    let parent = PathBuf::from(&parent);
+    if !parent.is_dir() {
+        return Err("not a directory".to_string());
+    }
+
+    let target = parent.join(name);
+    if target.exists() {
+        return Err("target already exists".to_string());
+    }
+
+    fs::create_dir(&target).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn rename_local(path: String, name: String) -> Result<(), String> {
+    let name = name.trim();
+    if !valid_name(name) {
+        return Err("invalid file name".to_string());
+    }
+
+    let source = PathBuf::from(&path);
+    if !source.exists() {
+        return Err("source not found".to_string());
+    }
+    let parent = source.parent().ok_or_else(|| "invalid path".to_string())?;
+    let target = parent.join(name);
+
+    if target == source {
+        return Ok(());
+    }
+    if target.exists()
+        && !target
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&source.to_string_lossy())
+    {
+        return Err("target already exists".to_string());
+    }
+
+    fs::rename(&source, &target).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_local(path: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    let metadata = fs::metadata(&target).map_err(|error| error.to_string())?;
+    if metadata.is_dir() {
+        fs::remove_dir_all(&target).map_err(|error| error.to_string())
+    } else {
+        fs::remove_file(&target).map_err(|error| error.to_string())
+    }
+}
+
+#[tauri::command]
+pub fn copy_local(
+    sources: Vec<String>,
+    dest_dir: String,
+    move_items: bool,
+) -> Result<(), String> {
+    let dest = PathBuf::from(&dest_dir);
+    if !dest.is_dir() {
+        return Err("destination is not a directory".to_string());
+    }
+
+    for source in sources {
+        let src = PathBuf::from(&source);
+        if !src.exists() {
+            return Err(format!("source not found: {}", src.display()));
+        }
+        let name = src
+            .file_name()
+            .ok_or_else(|| "invalid source path".to_string())?;
+        let target = dest.join(name);
+
+        if target == src {
+            if move_items {
+                continue;
+            }
+            return Err("target already exists".to_string());
+        }
+        if target.exists() && !move_items {
+            return Err(format!("target already exists: {}", target.display()));
+        }
+        if target.exists() && move_items {
+            return Err(format!("target already exists: {}", target.display()));
+        }
+
+        if move_items {
+            match fs::rename(&src, &target) {
+                Ok(()) => {}
+                Err(_) => {
+                    copy_recursive(&src, &target).map_err(|error| error.to_string())?;
+                    remove_path(&src).map_err(|error| error.to_string())?;
+                }
+            }
+        } else {
+            copy_recursive(&src, &target).map_err(|error| error.to_string())?;
+        }
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+pub fn rename_remote(serial: String, path: String, name: String) -> Result<(), String> {
+    let name = name.trim();
+    if !valid_name(name) {
+        return Err("invalid file name".to_string());
+    }
+
+    let (parent, current) = split_remote(&path)?;
+    if current == name {
+        return Ok(());
+    }
+
+    let target = format!("{parent}/{name}");
+    if remote_exists(&serial, &target)? {
+        return Err("target already exists".to_string());
+    }
+
+    crate::adb_shell(
+        &serial,
+        &format!("mv {} {}", shell_quote(&path), shell_quote(&target)),
+    )?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_remote(serial: String, path: String) -> Result<(), String> {
+    split_remote(&path)?;
+    crate::adb_shell(&serial, &format!("rm -rf {}", shell_quote(&path)))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn copy_remote(
+    serial: String,
+    sources: Vec<String>,
+    dest_dir: String,
+    move_items: bool,
+) -> Result<(), String> {
+    if !dest_dir.starts_with("/sdcard") {
+        return Err("only /sdcard paths are allowed".to_string());
+    }
+
+    for source in &sources {
+        let (_, name) = split_remote(source)?;
+        let target = format!("{}/{}", dest_dir.trim_end_matches('/'), name);
+        if target == *source {
+            if move_items {
+                continue;
+            }
+            return Err("target already exists".to_string());
+        }
+        if remote_exists(&serial, &target)? {
+            return Err("target already exists".to_string());
+        }
+    }
+
+    let quoted: Vec<String> = sources.iter().map(|source| shell_quote(source)).collect();
+    let command = format!(
+        "{} {} {}/",
+        if move_items { "mv" } else { "cp -r" },
+        quoted.join(" "),
+        shell_quote(dest_dir.trim_end_matches('/'))
+    );
+    crate::adb_shell(&serial, &command)?;
     Ok(())
 }
 
@@ -160,9 +334,10 @@ pub fn start_push(
     serial: String,
     local_path: String,
     remote_dir: String,
+    delete_source: Option<bool>,
 ) -> Result<TransferStart, String> {
     let local = PathBuf::from(&local_path);
-    if !local.is_file() {
+    if !local.exists() {
         return Err("local file not found".to_string());
     }
     if !remote_dir.starts_with("/sdcard") {
@@ -175,7 +350,12 @@ pub fn start_push(
         .ok_or_else(|| "invalid local file name".to_string())?
         .to_string();
     let remote = format!("{}/{}", remote_dir.trim_end_matches('/'), name);
-    let bytes = fs::metadata(&local).map(|meta| meta.len()).unwrap_or(0);
+    let bytes = if local.is_file() {
+        fs::metadata(&local).map(|meta| meta.len()).unwrap_or(0)
+    } else {
+        0
+    };
+    let delete_source = delete_source.unwrap_or(false);
     let id = next_transfer_id();
     let start = TransferStart {
         id: id.clone(),
@@ -185,7 +365,16 @@ pub fn start_push(
     };
 
     thread::spawn(move || {
-        push_thread(app, id, serial, local, remote, name, bytes);
+        push_thread(
+            app,
+            id,
+            serial,
+            local,
+            remote,
+            name,
+            bytes,
+            delete_source,
+        );
     });
 
     Ok(start)
@@ -197,6 +386,7 @@ pub fn start_pull(
     serial: String,
     remote_path: String,
     local_dir: String,
+    delete_source: Option<bool>,
 ) -> Result<TransferStart, String> {
     if !remote_path.starts_with("/sdcard") {
         return Err("only /sdcard paths are allowed".to_string());
@@ -227,6 +417,7 @@ pub fn start_pull(
     .and_then(|value| value.trim().parse::<u64>().ok())
     .unwrap_or(0);
 
+    let delete_source = delete_source.unwrap_or(false);
     let id = next_transfer_id();
     let start = TransferStart {
         id: id.clone(),
@@ -244,6 +435,7 @@ pub fn start_pull(
             target,
             name,
             bytes,
+            delete_source,
         );
     });
 
@@ -258,6 +450,7 @@ fn push_thread(
     remote: String,
     name: String,
     bytes: u64,
+    delete_source: bool,
 ) {
     emit_transfer(&app, &id, "up", &name, bytes, 0, "active", None);
 
@@ -299,6 +492,9 @@ fn push_thread(
             Ok(Some(status)) => {
                 let message = read_child_error(&mut child);
                 if status.success() {
+                    if delete_source {
+                        let _ = remove_path(&local);
+                    }
                     emit_transfer(&app, &id, "up", &name, bytes, 100, "done", None);
                 } else {
                     emit_transfer(
@@ -355,6 +551,7 @@ fn pull_thread(
     target: PathBuf,
     name: String,
     bytes: u64,
+    delete_source: bool,
 ) {
     emit_transfer(&app, &id, "down", &name, bytes, 0, "active", None);
 
@@ -396,6 +593,12 @@ fn pull_thread(
             Ok(Some(status)) => {
                 let message = read_child_error(&mut child);
                 if status.success() {
+                    if delete_source {
+                        let _ = crate::adb_shell(
+                            &serial,
+                            &format!("rm -rf {}", shell_quote(&remote)),
+                        );
+                    }
                     emit_transfer(&app, &id, "down", &name, bytes, 100, "done", None);
                 } else {
                     emit_transfer(
@@ -490,6 +693,60 @@ fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains('/')
+        && !name.contains('\\')
+}
+
+fn split_remote(path: &str) -> Result<(&str, &str), String> {
+    if !path.starts_with("/sdcard") || path == "/sdcard" {
+        return Err("only /sdcard paths are allowed".to_string());
+    }
+    let trimmed = path.trim_end_matches('/');
+    let (parent, name) = trimmed
+        .rsplit_once('/')
+        .ok_or_else(|| "invalid path".to_string())?;
+    if parent.is_empty() || name.is_empty() {
+        return Err("invalid path".to_string());
+    }
+    Ok((parent, name))
+}
+
+fn remote_exists(serial: &str, path: &str) -> Result<bool, String> {
+    let value = crate::adb_shell(
+        serial,
+        &format!("test -e {} && echo 1 || echo 0", shell_quote(path)),
+    )?;
+    Ok(value.trim() == "1")
+}
+
+fn copy_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if src.is_dir() {
+        fs::create_dir_all(dst)?;
+        for entry in fs::read_dir(src)? {
+            let entry = entry?;
+            copy_recursive(&entry.path(), &dst.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::copy(src, dst).map(|_| ())
+    }
+}
+
+fn remove_path(path: &Path) -> std::io::Result<()> {
+    if fs::metadata(path)?.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    }
+}
+
 fn list_drives() -> Vec<LocalFile> {
     let mask = unsafe { GetLogicalDrives() };
     let mut entries = Vec::new();
@@ -508,4 +765,74 @@ fn list_drives() -> Vec<LocalFile> {
         });
     }
     entries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_file_operations() {
+        let base = env::temp_dir().join(format!(
+            "vivo-connector-files-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+
+        let source = base.join("source.txt");
+        fs::write(&source, b"hello").unwrap();
+        let source_path = source.to_string_lossy().to_string();
+        let base_path = base.to_string_lossy().to_string();
+
+        let listing = list_local_files(base_path.clone()).unwrap();
+        assert!(listing.entries.iter().any(|entry| entry.name == "source.txt"));
+
+        create_local_dir(base_path.clone(), "sub".to_string()).unwrap();
+        let sub = base.join("sub");
+        assert!(sub.is_dir());
+
+        copy_local(
+            vec![source_path.clone()],
+            sub.to_string_lossy().to_string(),
+            false,
+        )
+        .unwrap();
+        let copied = sub.join("source.txt");
+        assert!(copied.is_file());
+
+        rename_local(
+            copied.to_string_lossy().to_string(),
+            "renamed.txt".to_string(),
+        )
+        .unwrap();
+        let renamed = sub.join("renamed.txt");
+        assert!(renamed.is_file());
+
+        delete_local(renamed.to_string_lossy().to_string()).unwrap();
+        assert!(!renamed.exists());
+
+        copy_local(
+            vec![source_path],
+            sub.to_string_lossy().to_string(),
+            true,
+        )
+        .unwrap();
+        assert!(!source.exists());
+        assert!(sub.join("source.txt").is_file());
+
+        let folder = base.join("folder");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("inner.txt"), b"inner").unwrap();
+        copy_local(
+            vec![folder.to_string_lossy().to_string()],
+            sub.to_string_lossy().to_string(),
+            false,
+        )
+        .unwrap();
+        assert!(sub.join("folder").join("inner.txt").is_file());
+
+        delete_local(base_path).unwrap();
+        assert!(!base.exists());
+    }
 }

@@ -41,15 +41,59 @@ export function createRemoteDir(serial: string, parent: string, name: string) {
   return invoke<void>("create_remote_dir", { serial, parent, name });
 }
 
+export function createLocalDir(parent: string, name: string) {
+  return invoke<void>("create_local_dir", { parent, name });
+}
+
+export function renameRemote(serial: string, path: string, name: string) {
+  return invoke<void>("rename_remote", { serial, path, name });
+}
+
+export function renameLocal(path: string, name: string) {
+  return invoke<void>("rename_local", { path, name });
+}
+
+export function deleteRemote(serial: string, path: string) {
+  return invoke<void>("delete_remote", { serial, path });
+}
+
+export function deleteLocal(path: string) {
+  return invoke<void>("delete_local", { path });
+}
+
+export function copyRemote(
+  serial: string,
+  sources: string[],
+  destDir: string,
+  moveItems: boolean,
+) {
+  return invoke<void>("copy_remote", {
+    serial,
+    sources,
+    destDir,
+    moveItems,
+  });
+}
+
+export function copyLocal(
+  sources: string[],
+  destDir: string,
+  moveItems: boolean,
+) {
+  return invoke<void>("copy_local", { sources, destDir, moveItems });
+}
+
 export function startPush(
   serial: string,
   localPath: string,
   remoteDir: string,
+  deleteSource = false,
 ) {
   return invoke<TransferStart>("start_push", {
     serial,
     localPath,
     remoteDir,
+    deleteSource,
   });
 }
 
@@ -57,11 +101,13 @@ export function startPull(
   serial: string,
   remotePath: string,
   localDir: string,
+  deleteSource = false,
 ) {
   return invoke<TransferStart>("start_pull", {
     serial,
     remotePath,
     localDir,
+    deleteSource,
   });
 }
 

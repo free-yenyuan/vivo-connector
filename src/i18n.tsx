@@ -245,6 +245,39 @@ const messages: Record<string, { zh: string; en: string }> = {
   "files.loading": { zh: "正在读取…", en: "Loading…" },
   "files.emptyTransfers": { zh: "暂无传输任务", en: "No transfers yet" },
   "files.noDevice": { zh: "设备未连接", en: "Device is not connected" },
+  "files.rename": { zh: "重命名", en: "Rename" },
+  "files.copy": { zh: "复制", en: "Copy" },
+  "files.cut": { zh: "剪切", en: "Cut" },
+  "files.paste": { zh: "粘贴", en: "Paste" },
+  "files.copied": { zh: "已复制 {name}", en: "Copied {name}" },
+  "files.cutDone": { zh: "已剪切 {name}", en: "Cut {name}" },
+  "files.pasted": { zh: "已粘贴", en: "Pasted" },
+  "files.moved": { zh: "已移动", en: "Moved" },
+  "files.renamed": { zh: "已重命名", en: "Renamed" },
+  "files.deleted": { zh: "已删除", en: "Deleted" },
+  "files.actionFailed": {
+    zh: "操作失败：{reason}",
+    en: "Action failed: {reason}",
+  },
+  "files.deleteConfirm": {
+    zh: "确定删除“{name}”？",
+    en: "Delete “{name}”?",
+  },
+  "files.deleteWarn": { zh: "删除后不可恢复。", en: "This cannot be undone." },
+  "files.deleteFolderWarn": {
+    zh: "文件夹及其中所有内容都会被删除。",
+    en: "The folder and everything inside it will be deleted.",
+  },
+  "files.dropHere": { zh: "松开以放置", en: "Drop here" },
+  "files.openFolderFirst": {
+    zh: "先打开一个文件夹",
+    en: "Open a folder first",
+  },
+  "files.uploadToPhone": { zh: "上传到手机", en: "Upload to phone" },
+  "files.downloadToComputer": {
+    zh: "下载到电脑",
+    en: "Download to computer",
+  },
 
   "messages.eyebrow": { zh: "短信 / MESSAGES", en: "MESSAGES" },
   "messages.desc": {

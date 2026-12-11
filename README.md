@@ -12,7 +12,7 @@ Built with Tauri 2, Rust, React 19 and scrcpy.
 
 - **Overview** — device stage, connection facts, battery/storage, start mirror, and a verification-code prompt when an SMS code arrives. When no phone is connected it shows a short USB setup flow and disables device-only navigation.
 - **Mirror** — live screen embedded in the mirror canvas, system audio, mouse/keyboard control, stream settings, input toggles, and automatic portrait/landscape fit.
-- **Files** — live phone and computer browsing, upload/download, new folders, progress and transfer queue.
+- **Files** — live phone and computer browsing, upload/download, new folders, copy/cut/paste, rename, delete, drag and drop, progress and transfer queue.
 - **Messages** — read-only inbox, thread view, search, verification-code copy, and in-app plus Windows notifications for new SMS.
 - **Settings** — connection, appearance, mirror, audio, clipboard, SMS notifications, tray, about.
 - **Shell** — top navigation bar, custom window controls, tray menu, close-to-tray, light/dark/system theme, zh/en.
@@ -56,6 +56,12 @@ adb shell "content query --uri content://sms/inbox --projection address:body:dat
 ```
 
 If the query returns `SecurityException`, the device does not allow granting `READ_SMS` to the shell package and the SMS feature must fall back to notification-only capture.
+
+## File management
+
+Files has live panes for the phone (`/sdcard`) and the computer (starting in Downloads). Selecting a file or folder reveals a contextual toolbar with transfer, copy, cut, paste, rename and delete actions; right-click opens the same actions, and the keyboard shortcuts are Ctrl+C, Ctrl+X, Ctrl+V, F2 and Delete. Drag a file or folder from one pane to the other to upload or download it, drop it on a folder row to target that folder, and hold Ctrl while dragging inside one pane to copy instead of move. Files dragged from Windows Explorer onto the phone pane are uploaded to the current phone folder.
+
+New folders, rename and delete work on both sides; deleting a folder removes its contents after confirmation. Uploads and downloads run through the transfer queue with progress, and folders are transferred recursively.
 
 ## SMS notifications
 

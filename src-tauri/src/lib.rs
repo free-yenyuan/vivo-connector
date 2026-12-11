@@ -554,7 +554,14 @@ pub fn run() {
             sms_watch::show_sms_notification,
             files::list_local_files,
             files::default_local_dir,
+            files::create_local_dir,
             files::create_remote_dir,
+            files::rename_local,
+            files::rename_remote,
+            files::delete_local,
+            files::delete_remote,
+            files::copy_local,
+            files::copy_remote,
             files::start_push,
             files::start_pull
         ])
