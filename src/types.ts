@@ -79,6 +79,17 @@ export interface VerificationCode {
   address: string;
   time: string;
   threadId: string;
+  date?: number;
+}
+
+export interface SmsNoticeData {
+  id: string;
+  sender: string;
+  address: string;
+  body: string;
+  code?: string;
+  time: string;
+  count: number;
 }
 
 export interface ActivityItem {

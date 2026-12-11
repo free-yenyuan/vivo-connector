@@ -1,4 +1,5 @@
 mod mirror;
+mod sms_watch;
 
 use std::collections::HashMap;
 use std::env;
@@ -51,15 +52,15 @@ struct DeviceInfo {
     usb_version: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SmsRow {
-    id: String,
-    address: String,
-    body: String,
-    date: i64,
-    read: bool,
-    direction: String,
+pub(crate) struct SmsRow {
+    pub(crate) id: String,
+    pub(crate) address: String,
+    pub(crate) body: String,
+    pub(crate) date: i64,
+    pub(crate) read: bool,
+    pub(crate) direction: String,
 }
 
 #[derive(Serialize)]
@@ -156,7 +157,7 @@ fn run_adb(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
-fn adb_shell(serial: &str, command: &str) -> Result<String, String> {
+pub(crate) fn adb_shell(serial: &str, command: &str) -> Result<String, String> {
     run_adb(&["-s", serial, "shell", command])
 }
 
@@ -327,7 +328,7 @@ fn get_device_info(serial: String) -> Result<DeviceInfo, String> {
     })
 }
 
-fn parse_sms_rows(text: &str) -> Vec<SmsRow> {
+pub(crate) fn parse_sms_rows(text: &str) -> Vec<SmsRow> {
     let mut records: Vec<String> = Vec::new();
     let mut current = String::new();
 
@@ -487,6 +488,7 @@ pub fn run() {
     let quitting = Arc::new(AtomicBool::new(false));
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup({
             let quitting = Arc::clone(&quitting);
             move |app| {
@@ -534,6 +536,7 @@ pub fn run() {
             }
         })
         .manage(mirror::MirrorState::default())
+        .manage(sms_watch::SmsWatchState::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
             list_devices,
@@ -542,7 +545,12 @@ pub fn run() {
             list_files,
             mirror::start_mirror,
             mirror::update_mirror_rect,
-            mirror::stop_mirror
+            mirror::stop_mirror,
+            mirror::hide_mirror,
+            sms_watch::start_sms_watch,
+            sms_watch::stop_sms_watch,
+            sms_watch::update_sms_watch,
+            sms_watch::show_sms_notification
         ])
         .build(tauri::generate_context!())
         .expect("error while running vivo-connector")

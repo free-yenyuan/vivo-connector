@@ -1,6 +1,16 @@
-import { Github, RefreshCw, Router } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Bell, Github, RefreshCw, Router } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
+import {
+  loadMirrorSettings,
+  saveMirrorSettings,
+} from "../lib/mirrorSettings";
+import {
+  setSmsNotifyEnabled,
+  setSmsPreviewEnabled,
+  smsNotifyEnabled,
+  smsPreviewEnabled,
+} from "../lib/sms";
 import type { Theme } from "../types";
 import { PageBar } from "../components/PageBar";
 import { Segmented } from "../components/Segmented";
@@ -12,6 +22,7 @@ type SettingsSection =
   | "mirror"
   | "audio"
   | "clipboard"
+  | "notifications"
   | "tray"
   | "about";
 
@@ -24,6 +35,7 @@ const sections: {
   { id: "mirror", labelKey: "settings.nav.mirror" },
   { id: "audio", labelKey: "settings.nav.audio" },
   { id: "clipboard", labelKey: "settings.nav.clipboard" },
+  { id: "notifications", labelKey: "settings.nav.notifications" },
   { id: "tray", labelKey: "settings.nav.tray" },
   { id: "about", labelKey: "settings.nav.about" },
 ];
@@ -72,24 +84,31 @@ export function Settings({
   theme,
   setTheme,
   notify,
+  onTestSms,
+  onSmsSettingsChange,
 }: {
   theme: Theme;
   setTheme: (theme: Theme) => void;
   notify: (message: string) => void;
+  onTestSms: () => void;
+  onSmsSettingsChange: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
+  const initialMirror = useRef(loadMirrorSettings()).current;
   const [section, setSection] = useState<SettingsSection>("connection");
   const [autoConnect, setAutoConnect] = useState(true);
   const [reconnect, setReconnect] = useState(true);
   const [usbFirst, setUsbFirst] = useState(true);
-  const [resolution, setResolution] = useState("2560");
-  const [fps, setFps] = useState("60");
-  const [bitrate, setBitrate] = useState("12");
-  const [codec, setCodec] = useState("h264");
-  const [audio, setAudio] = useState(true);
-  const [mute, setMute] = useState(false);
-  const [clipboard, setClipboard] = useState(true);
+  const [resolution, setResolution] = useState(String(initialMirror.maxSize));
+  const [fps, setFps] = useState(String(initialMirror.fps));
+  const [bitrate, setBitrate] = useState(String(initialMirror.bitrate));
+  const [codec, setCodec] = useState(initialMirror.codec);
+  const [audio, setAudio] = useState(initialMirror.audio);
+  const [mute, setMute] = useState(initialMirror.mute);
+  const [clipboard, setClipboard] = useState(initialMirror.clipboard);
   const [background, setBackground] = useState(true);
+  const [smsNotify, setSmsNotifyState] = useState(smsNotifyEnabled);
+  const [smsPreview, setSmsPreviewState] = useState(smsPreviewEnabled);
   const [closeToTray, setCloseToTray] = useState(true);
   const [autostart, setAutostart] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(
@@ -101,6 +120,30 @@ export function Settings({
     localStorage.setItem("vc-motion", next ? "reduce" : "full");
     document.documentElement.dataset.motion = next ? "reduce" : "full";
   };
+
+  const updateSmsNotify = (next: boolean) => {
+    setSmsNotifyState(next);
+    setSmsNotifyEnabled(next);
+    onSmsSettingsChange();
+  };
+
+  const updateSmsPreview = (next: boolean) => {
+    setSmsPreviewState(next);
+    setSmsPreviewEnabled(next);
+    onSmsSettingsChange();
+  };
+
+  useEffect(() => {
+    saveMirrorSettings({
+      maxSize: Number(resolution) || 0,
+      fps: Number(fps) || 60,
+      bitrate: Number(bitrate) || 12,
+      codec: codec === "h265" ? "h265" : "h264",
+      audio,
+      mute,
+      clipboard,
+    });
+  }, [resolution, fps, bitrate, codec, audio, mute, clipboard]);
 
   return (
     <div className="page">
@@ -247,9 +290,9 @@ export function Settings({
                   value={resolution}
                   onChange={(event) => setResolution(event.target.value)}
                 >
-                  <option value="1920">1080p · 1920</option>
-                  <option value="2560">2K · 2560</option>
-                  <option value="1440">原生 · 1440</option>
+                  <option value="1920">1080p</option>
+                  <option value="2560">2K</option>
+                  <option value="0">{t("mirror.native")}</option>
                 </select>
               </SettingRow>
               <SettingRow title={t("settings.mirror.fps")}>
@@ -271,7 +314,12 @@ export function Settings({
                 </select>
               </SettingRow>
               <SettingRow title={t("settings.mirror.codec")}>
-                <select value={codec} onChange={(event) => setCodec(event.target.value)}>
+                <select
+                  value={codec}
+                  onChange={(event) =>
+                    setCodec(event.target.value === "h265" ? "h265" : "h264")
+                  }
+                >
                   <option value="h264">H.264</option>
                   <option value="h265">H.265</option>
                 </select>
@@ -327,6 +375,43 @@ export function Settings({
                   onChange={setBackground}
                   label={t("settings.clipboard.background")}
                 />
+              </SettingRow>
+            </SettingsSectionCard>
+          ) : null}
+
+          {section === "notifications" ? (
+            <SettingsSectionCard
+              title={t("settings.notifications.section")}
+              description={t("settings.notifications.note")}
+            >
+              <SettingRow
+                title={t("settings.notifications.enable")}
+                hint={t("settings.notifications.enableHint")}
+              >
+                <Toggle
+                  checked={smsNotify}
+                  onChange={updateSmsNotify}
+                  label={t("settings.notifications.enable")}
+                />
+              </SettingRow>
+              <SettingRow
+                title={t("settings.notifications.preview")}
+                hint={t("settings.notifications.previewHint")}
+              >
+                <Toggle
+                  checked={smsPreview}
+                  onChange={updateSmsPreview}
+                  label={t("settings.notifications.preview")}
+                />
+              </SettingRow>
+              <SettingRow
+                title={t("settings.notifications.test")}
+                hint={t("settings.notifications.testHint")}
+              >
+                <button className="btn ghost tiny" onClick={onTestSms}>
+                  <Bell size={13} />
+                  {t("settings.notifications.testAction")}
+                </button>
               </SettingRow>
             </SettingsSectionCard>
           ) : null}

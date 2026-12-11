@@ -6,15 +6,15 @@ A lightweight Windows desktop bridge for an iQOO 12 Pro (and other Android devic
 
 Built with Tauri 2, Rust, React 19 and scrcpy.
 
-> Status: USB auto-connect, device facts, read-only SMS, phone file listing, and live screen mirroring with audio and input are wired. File transfers and clipboard sync are the next milestone.
+> Status: USB auto-connect, device facts, read-only SMS with new-message notifications, phone file listing, and live screen mirroring with audio and input are wired. File transfers and clipboard sync are the next milestone.
 
 ## What is here
 
 - **Overview** — device stage, connection facts, battery/storage, start mirror, and a verification-code prompt when an SMS code arrives. When no phone is connected it shows a short USB setup flow and disables device-only navigation.
 - **Mirror** — live screen embedded in the mirror canvas, system audio, mouse/keyboard control, stream settings, input toggles, and automatic portrait/landscape fit.
 - **Files** — phone/local dual pane, storage, transfer queue, drop target.
-- **Messages** — read-only inbox, thread view, search, verification-code copy.
-- **Settings** — connection, appearance, mirror, audio, clipboard, tray, about.
+- **Messages** — read-only inbox, thread view, search, verification-code copy, and in-app plus Windows notifications for new SMS.
+- **Settings** — connection, appearance, mirror, audio, clipboard, SMS notifications, tray, about.
 - **Shell** — top navigation bar, custom window controls, tray menu, close-to-tray, light/dark/system theme, zh/en.
 
 ## Requirements
@@ -36,7 +36,7 @@ npm run tauri dev    # native desktop window
 
 The browser preview uses mock data. The Tauri backend exposes `app_info`, `list_devices`, `get_device_info`, `query_sms`, `list_files`, `start_mirror`, `update_mirror_rect` and `stop_mirror`; paging and file transfer come next.
 
-`adb` is resolved from `ADB_PATH`, `PATH`, WinGet or the Android SDK path. `scrcpy` is resolved from `SCRCPY_PATH`, the app directory, `PATH`, or the WinGet package directory. The mirror embeds the scrcpy window as a native child of the app window, so it follows resizes and window moves; stream options apply the next time the mirror starts.
+`adb` is resolved from `ADB_PATH`, `PATH`, WinGet or the Android SDK path. `scrcpy` is resolved from `SCRCPY_PATH`, the app directory, `PATH`, or the WinGet package directory. The mirror embeds the scrcpy window as a native child of the app window, so it follows resizes and window moves. Mirror and stream choices are remembered; changing them on the Mirror page reconnects the mirror automatically, while changes made in Settings apply the next time the mirror starts.
 
 ## Build
 
@@ -57,6 +57,12 @@ adb shell "content query --uri content://sms/inbox --projection address:body:dat
 
 If the query returns `SecurityException`, the device does not allow granting `READ_SMS` to the shell package and the SMS feature must fall back to notification-only capture.
 
+## SMS notifications
+
+While a phone is connected, the app polls the SMS provider in the background (every 6 seconds) for incoming messages newer than the last seen one. New messages show up as a rich in-app card and a Windows notification. Verification codes also surface in the Overview banner, can be copied from either place, and link straight to the conversation. The first run only looks back a few minutes, so historical messages are not replayed.
+
+In Settings → Notifications you can turn notifications off or hide message content and codes. The nav badge counts messages received during the current app session and clears when the Messages page is opened.
+
 ## Design
 
 UI rules live in [`docs/ui-standard.md`](docs/ui-standard.md): one job per page, compact `PageBar`, no duplicated navigation, no decorative labels, one primary action per page, and device-only tabs disabled when no phone is connected.
@@ -71,11 +77,12 @@ UI rules live in [`docs/ui-standard.md`](docs/ui-standard.md): one job per page,
 
 1. [x] USB device discovery and device facts.
 2. [x] Read-only SMS page backed by `content query`.
-3. [x] Live mirror via scrcpy: video, system audio, mouse/keyboard, embedded window.
-4. Phone file listing is wired; file push/pull and a local file browser are next.
-5. Clipboard sync, background control-only session, bundled scrcpy runtime.
-6. Wi-Fi pairing and same-LAN auto-connect.
-7. Public GitHub release, unsigned installer + SHA-256, later code signing.
+3. [x] New SMS notifications: Windows toast, in-app card, verification-code copy.
+4. [x] Live mirror via scrcpy: video, system audio, mouse/keyboard, embedded window.
+5. Phone file listing is wired; file push/pull and a local file browser are next.
+6. Clipboard sync, background control-only session, bundled scrcpy runtime.
+7. Wi-Fi pairing and same-LAN auto-connect.
+8. Public GitHub release, unsigned installer + SHA-256, later code signing.
 
 ## Security
 

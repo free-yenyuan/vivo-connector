@@ -18,8 +18,8 @@ use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowLongPtrW, GetWindowThreadProcessId, IsWindowVisible, SetParent,
-    SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-    WS_CAPTION, WS_CHILD, WS_POPUP, WS_THICKFRAME, WS_VISIBLE,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_SHOWWINDOW, SW_HIDE, WS_CAPTION, WS_CHILD, WS_POPUP, WS_THICKFRAME, WS_VISIBLE,
 };
 
 const WINDOW_TITLE: &str = "vivo-connector-mirror";
@@ -44,6 +44,7 @@ pub struct MirrorOptions {
     pub bitrate: u32,
     pub codec: String,
     pub audio: bool,
+    pub mute: bool,
     pub mouse: bool,
     pub keyboard: bool,
     pub clipboard: bool,
@@ -57,6 +58,7 @@ impl Default for MirrorOptions {
             bitrate: 12,
             codec: "h264".to_string(),
             audio: true,
+            mute: false,
             mouse: true,
             keyboard: true,
             clipboard: true,
@@ -162,6 +164,14 @@ pub fn stop_mirror(app: AppHandle, state: State<'_, MirrorState>) -> Result<(), 
     Ok(())
 }
 
+#[tauri::command]
+pub fn hide_mirror(state: State<'_, MirrorState>) {
+    let hwnd = state.inner.lock().unwrap().hwnd;
+    if let Some(hwnd) = hwnd {
+        hide_window(hwnd);
+    }
+}
+
 pub fn shutdown(app: &AppHandle) {
     let Some(state) = app.try_state::<MirrorState>() else {
         return;
@@ -170,18 +180,28 @@ pub fn shutdown(app: &AppHandle) {
 }
 
 fn stop_running(state: &State<'_, MirrorState>) -> bool {
-    let pid = {
+    let (pid, hwnd) = {
         let mut inner = state.inner.lock().unwrap();
         let pid = inner.pid.take();
-        inner.hwnd = None;
-        pid
+        let hwnd = inner.hwnd.take();
+        (pid, hwnd)
     };
+
+    if let Some(hwnd) = hwnd {
+        hide_window(hwnd);
+    }
 
     if let Some(pid) = pid {
         kill_process(pid);
         true
     } else {
         false
+    }
+}
+
+fn hide_window(hwnd: isize) {
+    unsafe {
+        let _ = ShowWindow(HWND(hwnd as *mut c_void), SW_HIDE);
     }
 }
 
@@ -228,6 +248,8 @@ fn spawn_scrcpy(
     }
     if !options.audio {
         command.arg("--no-audio");
+    } else if options.mute {
+        command.arg("--no-audio-playback");
     }
     if !options.mouse {
         command.arg("--mouse=disabled");
