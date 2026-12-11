@@ -182,7 +182,7 @@ fn adb_version() -> String {
 }
 
 #[tauri::command]
-fn list_devices() -> Result<Vec<AdbDevice>, String> {
+async fn list_devices() -> Result<Vec<AdbDevice>, String> {
     let text = run_adb(&["devices", "-l"])?;
     let mut devices = Vec::new();
 
@@ -226,7 +226,7 @@ fn list_devices() -> Result<Vec<AdbDevice>, String> {
 }
 
 #[tauri::command]
-fn get_device_info(serial: String) -> Result<DeviceInfo, String> {
+async fn get_device_info(serial: String) -> Result<DeviceInfo, String> {
     let model = {
         let value = getprop(&serial, "ro.product.model");
         if value.is_empty() {
@@ -411,7 +411,7 @@ pub(crate) fn parse_sms_rows(text: &str) -> Vec<SmsRow> {
 }
 
 #[tauri::command]
-fn query_sms(serial: String) -> Result<Vec<SmsRow>, String> {
+async fn query_sms(serial: String) -> Result<Vec<SmsRow>, String> {
     let cutoff = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)
@@ -433,7 +433,7 @@ fn query_sms(serial: String) -> Result<Vec<SmsRow>, String> {
 }
 
 #[tauri::command]
-fn list_files(serial: String, path: String) -> Result<Vec<RemoteFile>, String> {
+async fn list_files(serial: String, path: String) -> Result<Vec<RemoteFile>, String> {
     if !path.starts_with("/sdcard") {
         return Err("only /sdcard paths are allowed".to_string());
     }

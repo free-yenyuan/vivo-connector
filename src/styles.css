@@ -2771,6 +2771,9 @@ svg {
 }
 
 .pane-foot .mono {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 8px;
 }
 

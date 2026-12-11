@@ -56,7 +56,7 @@ struct TransferEvent {
 }
 
 #[tauri::command]
-pub fn list_local_files(path: String) -> Result<LocalListing, String> {
+pub async fn list_local_files(path: String) -> Result<LocalListing, String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Ok(LocalListing {
@@ -134,7 +134,11 @@ pub fn default_local_dir() -> String {
 }
 
 #[tauri::command]
-pub fn create_remote_dir(serial: String, parent: String, name: String) -> Result<(), String> {
+pub async fn create_remote_dir(
+    serial: String,
+    parent: String,
+    name: String,
+) -> Result<(), String> {
     if !parent.starts_with("/sdcard") {
         return Err("only /sdcard paths are allowed".to_string());
     }
@@ -153,7 +157,7 @@ pub fn create_remote_dir(serial: String, parent: String, name: String) -> Result
 }
 
 #[tauri::command]
-pub fn create_local_dir(parent: String, name: String) -> Result<(), String> {
+pub async fn create_local_dir(parent: String, name: String) -> Result<(), String> {
     let name = name.trim();
     if !valid_name(name) {
         return Err("invalid folder name".to_string());
@@ -173,7 +177,7 @@ pub fn create_local_dir(parent: String, name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn rename_local(path: String, name: String) -> Result<(), String> {
+pub async fn rename_local(path: String, name: String) -> Result<(), String> {
     let name = name.trim();
     if !valid_name(name) {
         return Err("invalid file name".to_string());
@@ -201,7 +205,7 @@ pub fn rename_local(path: String, name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn delete_local(path: String) -> Result<(), String> {
+pub async fn delete_local(path: String) -> Result<(), String> {
     let target = PathBuf::from(&path);
     let metadata = fs::metadata(&target).map_err(|error| error.to_string())?;
     if metadata.is_dir() {
@@ -212,7 +216,7 @@ pub fn delete_local(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn copy_local(
+pub async fn copy_local(
     sources: Vec<String>,
     dest_dir: String,
     move_items: bool,
@@ -262,7 +266,11 @@ pub fn copy_local(
 }
 
 #[tauri::command]
-pub fn rename_remote(serial: String, path: String, name: String) -> Result<(), String> {
+pub async fn rename_remote(
+    serial: String,
+    path: String,
+    name: String,
+) -> Result<(), String> {
     let name = name.trim();
     if !valid_name(name) {
         return Err("invalid file name".to_string());
@@ -286,14 +294,14 @@ pub fn rename_remote(serial: String, path: String, name: String) -> Result<(), S
 }
 
 #[tauri::command]
-pub fn delete_remote(serial: String, path: String) -> Result<(), String> {
+pub async fn delete_remote(serial: String, path: String) -> Result<(), String> {
     split_remote(&path)?;
     crate::adb_shell(&serial, &format!("rm -rf {}", shell_quote(&path)))?;
     Ok(())
 }
 
 #[tauri::command]
-pub fn copy_remote(
+pub async fn copy_remote(
     serial: String,
     sources: Vec<String>,
     dest_dir: String,
@@ -329,7 +337,7 @@ pub fn copy_remote(
 }
 
 #[tauri::command]
-pub fn start_push(
+pub async fn start_push(
     app: AppHandle,
     serial: String,
     local_path: String,
@@ -381,7 +389,7 @@ pub fn start_push(
 }
 
 #[tauri::command]
-pub fn start_pull(
+pub async fn start_pull(
     app: AppHandle,
     serial: String,
     remote_path: String,
@@ -773,6 +781,7 @@ mod tests {
 
     #[test]
     fn local_file_operations() {
+        tauri::async_runtime::block_on(async {
         let base = env::temp_dir().join(format!(
             "vivo-connector-files-test-{}",
             std::process::id()
@@ -785,10 +794,12 @@ mod tests {
         let source_path = source.to_string_lossy().to_string();
         let base_path = base.to_string_lossy().to_string();
 
-        let listing = list_local_files(base_path.clone()).unwrap();
+        let listing = list_local_files(base_path.clone()).await.unwrap();
         assert!(listing.entries.iter().any(|entry| entry.name == "source.txt"));
 
-        create_local_dir(base_path.clone(), "sub".to_string()).unwrap();
+        create_local_dir(base_path.clone(), "sub".to_string())
+            .await
+            .unwrap();
         let sub = base.join("sub");
         assert!(sub.is_dir());
 
@@ -797,6 +808,7 @@ mod tests {
             sub.to_string_lossy().to_string(),
             false,
         )
+        .await
         .unwrap();
         let copied = sub.join("source.txt");
         assert!(copied.is_file());
@@ -805,11 +817,14 @@ mod tests {
             copied.to_string_lossy().to_string(),
             "renamed.txt".to_string(),
         )
+        .await
         .unwrap();
         let renamed = sub.join("renamed.txt");
         assert!(renamed.is_file());
 
-        delete_local(renamed.to_string_lossy().to_string()).unwrap();
+        delete_local(renamed.to_string_lossy().to_string())
+            .await
+            .unwrap();
         assert!(!renamed.exists());
 
         copy_local(
@@ -817,6 +832,7 @@ mod tests {
             sub.to_string_lossy().to_string(),
             true,
         )
+        .await
         .unwrap();
         assert!(!source.exists());
         assert!(sub.join("source.txt").is_file());
@@ -829,10 +845,12 @@ mod tests {
             sub.to_string_lossy().to_string(),
             false,
         )
+        .await
         .unwrap();
         assert!(sub.join("folder").join("inner.txt").is_file());
 
-        delete_local(base_path).unwrap();
+        delete_local(base_path).await.unwrap();
         assert!(!base.exists());
+        });
     }
 }

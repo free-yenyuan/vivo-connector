@@ -77,6 +77,9 @@ import { PageBar } from "../components/PageBar";
 
 const PHONE_ROOT = "/sdcard";
 
+const phoneListCache = new Map<string, FileEntry[]>();
+const localListCache = new Map<string, FileEntry[]>();
+
 type PaneId = "phone" | "local";
 
 type ClipboardState = {
@@ -284,12 +287,12 @@ export function Files({
   const [phonePath, setPhonePath] = useState(PHONE_ROOT);
   const [phoneEntries, setPhoneEntries] = useState<FileEntry[] | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [phoneLoading, setPhoneLoading] = useState(false);
+  const [phoneLoading, setPhoneLoading] = useState(live);
   const [localPath, setLocalPath] = useState<string | null>(null);
   const [localEntries, setLocalEntries] = useState<FileEntry[] | null>(null);
   const [localParent, setLocalParent] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [localLoading, setLocalLoading] = useState(false);
+  const [localLoading, setLocalLoading] = useState(live);
   const [phoneSelected, setPhoneSelected] = useState(live ? "" : "f7");
   const [localSelected, setLocalSelected] = useState(live ? "" : "l4");
   const [activePane, setActivePane] = useState<PaneId>("phone");
@@ -328,11 +331,17 @@ export function Files({
     }
 
     let cancelled = false;
+    const cacheKey = `${serial}:${phonePath}`;
+    const cached = phoneListCache.get(cacheKey);
+    setPhoneEntries(cached ?? []);
+    setPhoneError(null);
     setPhoneLoading(true);
     listFiles(serial, phonePath)
       .then((files) => {
         if (cancelled) return;
-        setPhoneEntries(remoteFilesToEntries(files));
+        const entries = remoteFilesToEntries(files);
+        phoneListCache.set(cacheKey, entries);
+        setPhoneEntries(entries);
         setPhoneError(null);
       })
       .catch((error) => {
@@ -366,11 +375,18 @@ export function Files({
     }
 
     let cancelled = false;
+    const cached = localListCache.get(localPath);
+    setLocalEntries(cached ?? []);
+    setLocalError(null);
     setLocalLoading(true);
     listLocalFiles(localPath)
       .then((listing) => {
         if (cancelled) return;
-        setLocalEntries(listing.entries.map((entry) => toLocalEntry(entry, lang)));
+        const entries = listing.entries.map((entry) =>
+          toLocalEntry(entry, lang),
+        );
+        localListCache.set(localPath, entries);
+        setLocalEntries(entries);
         setLocalParent(listing.parent);
         setLocalError(null);
       })
@@ -1377,7 +1393,16 @@ export function Files({
             <span>
               {phoneFiles.length} {t("files.items")}
             </span>
-            <span className="mono">{t("files.remoteHint")}</span>
+            <span className="mono">
+              {live && phoneLoading ? (
+                <>
+                  <Loader2 size={10} className="mirror-spinner" />
+                  {t("files.remoteHint")}
+                </>
+              ) : (
+                t("files.remoteHint")
+              )}
+            </span>
           </div>
           {dropPane === "phone" ? (
             <div className="drop-overlay">
@@ -1513,7 +1538,16 @@ export function Files({
             <span>
               {localFiles.length} {t("files.items")}
             </span>
-            <span className="mono">{t("files.localHint")}</span>
+            <span className="mono">
+              {live && localLoading ? (
+                <>
+                  <Loader2 size={10} className="mirror-spinner" />
+                  {t("files.localHint")}
+                </>
+              ) : (
+                t("files.localHint")
+              )}
+            </span>
           </div>
           {dropPane === "local" ? (
             <div className="drop-overlay">
