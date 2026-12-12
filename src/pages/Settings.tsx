@@ -1,4 +1,12 @@
-import { Bell, Github, Router } from "lucide-react";
+import {
+  Bell,
+  Cable,
+  Github,
+  Loader2,
+  RefreshCw,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
@@ -9,6 +17,8 @@ import {
   setAutoConnectEnabled,
   setCloseToTrayEnabled,
   setReconnectEnabled,
+  setWifiAddress,
+  wifiAddress as savedWifiAddress,
 } from "../lib/appSettings";
 import {
   loadMirrorSettings,
@@ -21,6 +31,15 @@ import {
   smsPreviewEnabled,
 } from "../lib/sms";
 import { isTauri } from "../lib/tauri";
+import {
+  connectWifi,
+  disconnectWifi,
+  discoverWifiServices,
+  enableWifi,
+  pairWifi,
+  phoneWifiIp,
+  type WifiService,
+} from "../lib/wifi";
 import type { Theme } from "../types";
 import { PageBar } from "../components/PageBar";
 import { Segmented } from "../components/Segmented";
@@ -102,12 +121,18 @@ export function Settings({
   notify,
   onTestSms,
   onSmsSettingsChange,
+  serial,
+  connected,
+  onWifiConnected,
 }: {
   theme: Theme;
   setTheme: (theme: Theme) => void;
   notify: (message: string) => void;
   onTestSms: () => void;
   onSmsSettingsChange: () => void;
+  serial: string | null;
+  connected: boolean;
+  onWifiConnected: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
   const initialMirror = useRef(loadMirrorSettings()).current;
@@ -127,6 +152,22 @@ export function Settings({
   const [autostart, setAutostart] = useState(false);
   const [adb, setAdb] = useState<AdbInfo | null>(null);
   const [version, setVersion] = useState("0.1.0");
+  const initialWifi = useRef(savedWifiAddress()).current;
+  const [wifiOpen, setWifiOpen] = useState(false);
+  const [wifiHost, setWifiHost] = useState(
+    () => initialWifi?.split(":")[0] ?? "",
+  );
+  const [wifiPort, setWifiPort] = useState(
+    () => initialWifi?.split(":")[1] ?? "5555",
+  );
+  const [pairPort, setPairPort] = useState("");
+  const [pairCode, setPairCode] = useState("");
+  const [wifiBusy, setWifiBusy] = useState<string | null>(null);
+  const [wifiError, setWifiError] = useState<string | null>(null);
+  const [wifiServices, setWifiServices] = useState<WifiService[]>([]);
+  const pairCodeRef = useRef<HTMLInputElement | null>(null);
+  const isWifi = connected && !!serial?.includes(":");
+  const isUsbReady = connected && !!serial && !isWifi;
   const [reduceMotion, setReduceMotion] = useState(
     () => localStorage.getItem("vc-motion") === "reduce",
   );
@@ -193,6 +234,181 @@ export function Settings({
       notify(t("files.actionFailed", { reason: String(error) }));
     }
   };
+
+  const wifiTarget = (host = wifiHost, port = wifiPort) => {
+    const clean = host.trim();
+    if (!clean) return "";
+    if (clean.includes(":")) return clean;
+    return `${clean}:${port.trim() || "5555"}`;
+  };
+
+  const refreshWifiServices = async (prefill = false) => {
+    if (!isTauri()) return;
+    setWifiBusy("discover");
+    setWifiError(null);
+    try {
+      setWifiServices(await discoverWifiServices());
+    } catch {
+      setWifiServices([]);
+    } finally {
+      setWifiBusy(null);
+    }
+    if (prefill && serial && !isWifi) {
+      try {
+        const ip = await phoneWifiIp(serial);
+        if (ip) setWifiHost(ip);
+      } catch {
+        // Keep the address the user entered.
+      }
+    }
+  };
+
+  const toggleWifiPanel = () => {
+    if (!wifiOpen) void refreshWifiServices(true);
+    setWifiOpen((value) => !value);
+  };
+
+  const connectAddress = async (address: string) => {
+    if (!isTauri()) {
+      notify(t("settings.connection.wifiPreview"));
+      return;
+    }
+    if (!address) return;
+    setWifiBusy("connect");
+    setWifiError(null);
+    try {
+      await connectWifi(address);
+      setWifiAddress(address);
+      const [host, port] = address.split(":");
+      setWifiHost(host);
+      setWifiPort(port || "5555");
+      notify(t("settings.connection.wifiConnectSuccess", { address }));
+      setWifiOpen(false);
+      onWifiConnected();
+    } catch (error) {
+      setWifiError(String(error));
+      notify(t("settings.connection.wifiFailed", { reason: String(error) }));
+    } finally {
+      setWifiBusy(null);
+    }
+  };
+
+  const connectWifiNow = () => connectAddress(wifiTarget());
+
+  const enableWifiOverUsb = async () => {
+    if (!serial) return;
+    if (!isTauri()) {
+      notify(t("settings.connection.wifiPreview"));
+      return;
+    }
+    setWifiBusy("usb");
+    setWifiError(null);
+    try {
+      const port = Number(wifiPort) || 5555;
+      const result = await enableWifi(serial, port);
+      setWifiAddress(result.address);
+      const [host, nextPort] = result.address.split(":");
+      setWifiHost(host);
+      setWifiPort(nextPort || String(port));
+      notify(
+        t("settings.connection.wifiConnectSuccess", {
+          address: result.address,
+        }),
+      );
+      setWifiOpen(false);
+      onWifiConnected();
+    } catch (error) {
+      setWifiError(String(error));
+      notify(t("settings.connection.wifiFailed", { reason: String(error) }));
+    } finally {
+      setWifiBusy(null);
+    }
+  };
+
+  const pairAndConnect = async () => {
+    const code = pairCode.trim();
+    if (!wifiHost.trim() || !pairPort.trim()) {
+      setWifiError(t("settings.connection.wifiPairFields"));
+      return;
+    }
+    if (code.length !== 6) {
+      setWifiError(t("settings.connection.wifiPairCodeHint"));
+      return;
+    }
+    if (!isTauri()) {
+      notify(t("settings.connection.wifiPreview"));
+      return;
+    }
+    setWifiBusy("pair");
+    setWifiError(null);
+    try {
+      await pairWifi(wifiTarget(wifiHost, pairPort), code);
+      notify(t("settings.connection.wifiPaired"));
+      let target = wifiTarget();
+      try {
+        await connectWifi(target);
+      } catch (firstError) {
+        const services = await discoverWifiServices().catch(() => []);
+        const match = services.find(
+          (service) =>
+            service.service === "connect" &&
+            service.address.split(":")[0] === wifiHost.trim(),
+        );
+        if (!match) throw firstError;
+        target = match.address;
+        await connectWifi(target);
+      }
+      setWifiAddress(target);
+      const [host, port] = target.split(":");
+      setWifiHost(host);
+      setWifiPort(port || "5555");
+      setPairCode("");
+      notify(
+        t("settings.connection.wifiConnectSuccess", { address: target }),
+      );
+      setWifiOpen(false);
+      onWifiConnected();
+    } catch (error) {
+      setWifiError(String(error));
+      notify(t("settings.connection.wifiFailed", { reason: String(error) }));
+    } finally {
+      setWifiBusy(null);
+    }
+  };
+
+  const disconnectWifiNow = async () => {
+    if (!serial || !isWifi) return;
+    setWifiBusy("disconnect");
+    try {
+      await disconnectWifi(serial);
+      setWifiAddress(null);
+      notify(t("settings.connection.wifiDisconnectedToast"));
+      onWifiConnected();
+    } catch (error) {
+      notify(t("settings.connection.wifiFailed", { reason: String(error) }));
+    } finally {
+      setWifiBusy(null);
+    }
+  };
+
+  const useWifiService = (service: WifiService) => {
+    const [host, port] = service.address.split(":");
+    setWifiHost(host);
+    if (service.service === "connect") {
+      setWifiPort(port || "5555");
+      void connectAddress(service.address);
+      return;
+    }
+    setPairPort(port);
+    notify(t("settings.connection.wifiPairHint"));
+    window.setTimeout(() => pairCodeRef.current?.focus(), 0);
+  };
+
+  const wifiStatus = isWifi
+    ? t("settings.connection.wifiConnected", { address: serial ?? "" })
+    : isUsbReady
+      ? t("settings.connection.wifiUsbReady")
+      : t("settings.connection.wifiDisconnected");
 
   const openGithub = () => {
     const url = "https://github.com/free-yenyuan/vivo-connector";
@@ -301,16 +517,219 @@ export function Settings({
               >
                 <div className="wifi-card">
                   <span className="wifi-card-icon">
-                    <Router size={18} />
+                    {isWifi ? <Wifi size={18} /> : <WifiOff size={18} />}
                   </span>
-                  <div>
+                  <div className="wifi-card-body">
                     <strong>{t("settings.connection.wifi")}</strong>
-                    <span>{t("settings.connection.wifiHint")}</span>
+                    <span>{wifiStatus}</span>
                   </div>
-                  <button className="btn ghost" disabled>
-                    {t("common.comingSoon")}
-                  </button>
+                  <div className="wifi-card-actions">
+                    {isWifi ? (
+                      <button
+                        className="btn ghost tiny"
+                        disabled={wifiBusy !== null}
+                        onClick={() => void disconnectWifiNow()}
+                      >
+                        {wifiBusy === "disconnect" ? (
+                          <Loader2 size={12} className="mirror-spinner" />
+                        ) : null}
+                        {t("settings.connection.wifiDisconnect")}
+                      </button>
+                    ) : null}
+                    <button className="btn ghost" onClick={toggleWifiPanel}>
+                      {wifiOpen
+                        ? t("common.close")
+                        : t("settings.connection.wifiAction")}
+                    </button>
+                  </div>
                 </div>
+
+                {wifiOpen ? (
+                  <div className="wifi-panel">
+                    {wifiError ? (
+                      <div className="inline-alert">{wifiError}</div>
+                    ) : null}
+                    <p className="wifi-panel-hint">
+                      {t("settings.connection.wifiPanelHint")}
+                    </p>
+
+                    <div className="wifi-fields">
+                      <label className="wifi-field">
+                        <span>{t("settings.connection.wifiHost")}</span>
+                        <input
+                          value={wifiHost}
+                          onChange={(event) => setWifiHost(event.target.value)}
+                          placeholder="192.168.1.5"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          spellCheck={false}
+                          aria-label={t("settings.connection.wifiHost")}
+                        />
+                      </label>
+                      <label className="wifi-field is-port">
+                        <span>{t("settings.connection.wifiPort")}</span>
+                        <input
+                          value={wifiPort}
+                          onChange={(event) => setWifiPort(event.target.value)}
+                          placeholder="5555"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          aria-label={t("settings.connection.wifiPort")}
+                        />
+                      </label>
+                      <button
+                        className="btn primary wifi-connect-button"
+                        disabled={!wifiHost.trim() || wifiBusy !== null}
+                        onClick={() => void connectWifiNow()}
+                      >
+                        {wifiBusy === "connect" ? (
+                          <Loader2 size={14} className="mirror-spinner" />
+                        ) : (
+                          <Wifi size={14} />
+                        )}
+                        {t("settings.connection.wifiConnect")}
+                      </button>
+                    </div>
+
+                    {isUsbReady ? (
+                      <div className="wifi-usb-row">
+                        <span className="wifi-usb-icon">
+                          <Cable size={16} />
+                        </span>
+                        <div>
+                          <strong>{t("settings.connection.wifiEnable")}</strong>
+                          <span>{t("settings.connection.wifiEnableHint")}</span>
+                        </div>
+                        <button
+                          className="btn ghost"
+                          disabled={wifiBusy !== null}
+                          onClick={() => void enableWifiOverUsb()}
+                        >
+                          {wifiBusy === "usb" ? (
+                            <Loader2 size={13} className="mirror-spinner" />
+                          ) : null}
+                          {t("settings.connection.wifiSwitch")}
+                        </button>
+                      </div>
+                    ) : null}
+
+                    <details className="wifi-pairing">
+                      <summary>
+                        {t("settings.connection.wifiPairing")}
+                      </summary>
+                      <p>{t("settings.connection.wifiPairingHint")}</p>
+                      <div className="wifi-fields">
+                        <label className="wifi-field is-port">
+                          <span>
+                            {t("settings.connection.wifiPairPort")}
+                          </span>
+                          <input
+                            value={pairPort}
+                            onChange={(event) =>
+                              setPairPort(event.target.value)
+                            }
+                            placeholder="41234"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            aria-label={t(
+                              "settings.connection.wifiPairPort",
+                            )}
+                          />
+                        </label>
+                        <label className="wifi-field">
+                          <span>
+                            {t("settings.connection.wifiPairCode")}
+                          </span>
+                          <input
+                            ref={pairCodeRef}
+                            value={pairCode}
+                            onChange={(event) =>
+                              setPairCode(event.target.value)
+                            }
+                            placeholder="123456"
+                            inputMode="numeric"
+                            maxLength={6}
+                            autoComplete="one-time-code"
+                            aria-label={t(
+                              "settings.connection.wifiPairCode",
+                            )}
+                          />
+                        </label>
+                        <button
+                          className="btn primary wifi-connect-button"
+                          disabled={
+                            !pairCode.trim() ||
+                            !pairPort.trim() ||
+                            wifiBusy !== null
+                          }
+                          onClick={() => void pairAndConnect()}
+                        >
+                          {wifiBusy === "pair" ? (
+                            <Loader2 size={14} className="mirror-spinner" />
+                          ) : null}
+                          {t("settings.connection.wifiPair")}
+                        </button>
+                      </div>
+                    </details>
+
+                    <div className="wifi-discovered">
+                      <div className="wifi-discovered-head">
+                        <span>{t("settings.connection.wifiDiscovered")}</span>
+                        <button
+                          className="icon-button tiny"
+                          disabled={wifiBusy !== null}
+                          onClick={() => void refreshWifiServices()}
+                          aria-label={t("settings.connection.wifiRefresh")}
+                          title={t("settings.connection.wifiRefresh")}
+                        >
+                          <RefreshCw
+                            size={13}
+                            className={
+                              wifiBusy === "discover"
+                                ? "mirror-spinner"
+                                : undefined
+                            }
+                          />
+                        </button>
+                      </div>
+                      {wifiServices.length ? (
+                        wifiServices.map((service) => (
+                          <div
+                            className="wifi-service"
+                            key={`${service.service}:${service.address}`}
+                          >
+                            <span
+                              className={`wifi-service-kind ${service.service}`}
+                            >
+                              {service.service === "connect"
+                                ? t("settings.connection.wifiKindConnect")
+                                : t("settings.connection.wifiKindPair")}
+                            </span>
+                            <div className="wifi-service-body">
+                              <strong className="mono">
+                                {service.address}
+                              </strong>
+                              <span className="mono">{service.name}</span>
+                            </div>
+                            <button
+                              className="btn ghost tiny"
+                              disabled={wifiBusy !== null}
+                              onClick={() => useWifiService(service)}
+                            >
+                              {service.service === "connect"
+                                ? t("settings.connection.wifiConnect")
+                                : t("settings.connection.wifiPair")}
+                            </button>
+                          </div>
+                        ))
+                      ) : (
+                        <span className="wifi-empty">
+                          {t("settings.connection.wifiNone")}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
               </SettingsSectionCard>
 
             </>

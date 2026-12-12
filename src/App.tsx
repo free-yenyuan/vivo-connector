@@ -28,6 +28,8 @@ import {
   autoConnectEnabled,
   closeToTrayEnabled,
   reconnectEnabled,
+  setWifiAddress,
+  wifiAddress,
 } from "./lib/appSettings";
 import {
   rememberSmsSeen,
@@ -36,6 +38,7 @@ import {
   smsSince,
 } from "./lib/sms";
 import { isTauri } from "./lib/tauri";
+import { connectWifi, discoverWifiServices } from "./lib/wifi";
 import type {
   Device,
   PageId,
@@ -90,6 +93,7 @@ export default function App() {
   const serialRef = useRef(serial);
   const pageRef = useRef(page);
   const everConnectedRef = useRef(false);
+  const lastWifiAttemptRef = useRef(0);
   const lastFailureRef = useRef<string | null>(null);
   connectedRef.current = connected;
   serialRef.current = serial;
@@ -440,10 +444,45 @@ export default function App() {
 
       scanningRef.current = true;
       try {
-        const devices = await listDevices();
+        const allowed =
+          manual ||
+          (everConnectedRef.current
+            ? reconnectEnabled()
+            : autoConnectEnabled());
+
+        let devices = await listDevices();
         if (pausedRef.current) return;
 
-        const active = devices.find((item) => item.state === "device");
+        let active = devices.find((item) => item.state === "device");
+        if (!active && allowed) {
+          const saved = wifiAddress();
+          if (saved && Date.now() - lastWifiAttemptRef.current > 15000) {
+            lastWifiAttemptRef.current = Date.now();
+            try {
+              await connectWifi(saved);
+            } catch {
+              try {
+                const services = await discoverWifiServices();
+                const host = saved.split(":")[0];
+                const match = services.find(
+                  (service) =>
+                    service.service === "connect" &&
+                    service.address.split(":")[0] === host,
+                );
+                if (match) {
+                  await connectWifi(match.address);
+                  setWifiAddress(match.address);
+                }
+              } catch {
+                // The saved address may be stale; keep scanning for USB devices.
+              }
+            }
+            if (pausedRef.current) return;
+            devices = await listDevices();
+            active = devices.find((item) => item.state === "device");
+          }
+        }
+
         if (!active) {
           setUnreadCount(0);
           if (connectedRef.current) {
@@ -490,11 +529,6 @@ export default function App() {
           return;
         }
 
-        const allowed =
-          manual ||
-          (everConnectedRef.current
-            ? reconnectEnabled()
-            : autoConnectEnabled());
         if (!allowed) return;
 
         const refreshing =
@@ -523,6 +557,13 @@ export default function App() {
     },
     [failConnection, notify, t],
   );
+
+  const handleWifiConnected = useCallback(() => {
+    pausedRef.current = false;
+    lastFailureRef.current = null;
+    lastWifiAttemptRef.current = 0;
+    void scan(true, true);
+  }, [scan]);
 
   useEffect(() => {
     if (!isTauri()) {
@@ -576,6 +617,7 @@ export default function App() {
   const connect = () => {
     pausedRef.current = false;
     lastFailureRef.current = null;
+    lastWifiAttemptRef.current = 0;
     void scan(true, true);
   };
   const disconnect = () => {
@@ -650,6 +692,9 @@ export default function App() {
               notify={notify}
               onTestSms={demoSms}
               onSmsSettingsChange={updateSmsWatch}
+              serial={serial}
+              connected={connected}
+              onWifiConnected={handleWifiConnected}
             />
           ) : null}
         </div>

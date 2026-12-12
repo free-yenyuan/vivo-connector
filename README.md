@@ -14,7 +14,7 @@ Built with Tauri 2, Rust, React 19 and scrcpy.
 - **Mirror** — live screen embedded in the mirror canvas, system audio, mouse/keyboard control, stream settings, input toggles, and automatic portrait/landscape fit.
 - **Files** — live phone and computer browsing, upload/download, new folders, copy/cut/paste, rename, delete, drag and drop, progress and transfer queue.
 - **Messages** — read-only inbox, thread view, search, verification-code copy, and in-app plus Windows notifications for new SMS.
-- **Settings** — auto-connect and reconnect switches, ADB detection, appearance, mirror, audio, clipboard, SMS notifications, close-to-tray, Windows startup, about.
+- **Settings** — Wi-Fi pairing and wireless debugging, auto-connect and reconnect switches, ADB detection, appearance, mirror, audio, clipboard, SMS notifications, close-to-tray, Windows startup, about.
 - **Shell** — top navigation bar, custom window controls, tray menu, close-to-tray, light/dark/system theme, zh/en.
 
 ## Requirements
@@ -25,7 +25,7 @@ Built with Tauri 2, Rust, React 19 and scrcpy.
 - For development only: Android SDK Platform-Tools (`adb`) and scrcpy 5.x
   (`winget install Google.PlatformTools`, `winget install Genymobile.scrcpy`).
   Release installers bundle both.
-- Phone with USB debugging enabled
+- Phone with USB debugging enabled (or wireless debugging for a cable-free connection)
 
 ## Run
 
@@ -59,6 +59,12 @@ adb shell "content query --uri content://sms/inbox --projection address:body:dat
 
 If the query returns `SecurityException`, the device does not allow granting `READ_SMS` to the shell package and the SMS feature must fall back to notification-only capture.
 
+## Wi-Fi
+
+Settings → Connection → Wi-Fi connects without a cable. On Android 11+ open **Wireless debugging** on the phone, use **Pair device with pairing code**, and enter the pairing port and six-digit code; then connect to the main wireless-debugging address. On older devices keep USB attached and press **Enable wireless debugging over USB** — the app runs `adb tcpip 5555`, reads the phone's Wi-Fi address, and connects.
+
+The Wi-Fi panel also lists endpoints advertised over mDNS and remembers the last address. When auto-connect or reconnect is enabled, the app retries that address after a disconnect. Pressing **Disconnect Wi-Fi** forgets it so the app does not immediately reconnect.
+
 ## File management
 
 Files has live panes for the phone (`/sdcard`) and the computer (starting in Downloads). Click a row to select it, Ctrl+click to add or remove rows, Shift+click to extend a range, and Ctrl+A to select everything in the active pane. A selection reveals a contextual toolbar with transfer, copy, cut, paste and delete actions, plus rename when exactly one item is selected; right-click opens the same actions, and the keyboard shortcuts are Ctrl+C, Ctrl+X, Ctrl+V, F2 and Delete. Drag one or several selected rows from one pane to the other to upload or download them, drop on a folder row to target that folder, and hold Ctrl while dragging inside one pane to copy instead of move. Files dragged from Windows Explorer onto the phone pane are uploaded to the current phone folder.
@@ -90,7 +96,7 @@ UI rules live in [`docs/ui-standard.md`](docs/ui-standard.md): one job per page,
 5. [x] Phone and computer file browsing, upload/download, new folders, transfer queue.
 6. [x] Bundled scrcpy and adb runtime.
 7. Clipboard sync and a background control-only session.
-8. Wi-Fi pairing and same-LAN auto-connect.
+8. [x] Wi-Fi pairing and same-LAN auto-connect.
 9. Public GitHub release, unsigned installer + SHA-256, later code signing.
 
 ## Security

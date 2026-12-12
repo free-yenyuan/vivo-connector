@@ -1,6 +1,7 @@
 const AUTO_CONNECT_KEY = "vc-auto-connect";
 const RECONNECT_KEY = "vc-reconnect";
 const CLOSE_TO_TRAY_KEY = "vc-close-to-tray";
+const WIFI_ADDRESS_KEY = "vc-wifi-address";
 
 export function autoConnectEnabled() {
   return localStorage.getItem(AUTO_CONNECT_KEY) !== "off";
@@ -24,4 +25,14 @@ export function closeToTrayEnabled() {
 
 export function setCloseToTrayEnabled(enabled: boolean) {
   localStorage.setItem(CLOSE_TO_TRAY_KEY, enabled ? "on" : "off");
+}
+
+export function wifiAddress() {
+  const value = localStorage.getItem(WIFI_ADDRESS_KEY)?.trim();
+  return value && value.includes(":") ? value : null;
+}
+
+export function setWifiAddress(address: string | null) {
+  if (address) localStorage.setItem(WIFI_ADDRESS_KEY, address.trim());
+  else localStorage.removeItem(WIFI_ADDRESS_KEY);
 }

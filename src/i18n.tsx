@@ -70,21 +70,25 @@ const messages: Record<string, { zh: string; en: string }> = {
   "overview.stable": { zh: "连接稳定", en: "Connection stable" },
   "overview.noDevice": { zh: "未连接设备", en: "No device connected" },
   "overview.noDeviceDesc": {
-    zh: "用 USB 连接手机后开始",
-    en: "Connect your phone via USB to begin",
+    zh: "用 USB 或 Wi-Fi 连接手机后开始",
+    en: "Connect your phone over USB or Wi-Fi",
   },
   "overview.connect": { zh: "连接设备", en: "Connect device" },
+  "overview.wifiSetup": { zh: "Wi-Fi 连接", en: "Wi-Fi connection" },
   "overview.scan": { zh: "重新扫描", en: "Scan again" },
   "overview.steps": { zh: "连接步骤", en: "Setup" },
-  "overview.step1": { zh: "开启 USB 调试", en: "Enable USB debugging" },
+  "overview.step1": {
+    zh: "开启 USB / 无线调试",
+    en: "Enable USB or wireless debugging",
+  },
   "overview.step1Hint": {
     zh: "设置 → 关于手机 → 连续点版本号",
     en: "Settings → About phone → tap build number",
   },
-  "overview.step2": { zh: "用 USB 线连接电脑", en: "Connect the USB cable" },
+  "overview.step2": { zh: "连接电脑", en: "Connect to this computer" },
   "overview.step2Hint": {
-    zh: "使用支持数据传输的线",
-    en: "Use a data-capable cable",
+    zh: "用数据线，或在设置中使用 Wi-Fi",
+    en: "Use a cable, or set up Wi-Fi in Settings",
   },
   "overview.step3": { zh: "在手机上允许调试", en: "Allow debugging on the phone" },
   "overview.step3Hint": {
@@ -130,8 +134,8 @@ const messages: Record<string, { zh: string; en: string }> = {
   "overview.phonePreview": { zh: "设备预览", en: "Device preview" },
   "overview.waiting": { zh: "等待设备", en: "Waiting for device" },
   "overview.waitingHint": {
-    zh: "用 USB 连接手机后开始",
-    en: "Connect your phone via USB to begin",
+    zh: "用 USB 或 Wi-Fi 连接手机后开始",
+    en: "Connect your phone over USB or Wi-Fi",
   },
   "overview.lastSeen": { zh: "上次连接 09:41", en: "Last connected 09:41" },
 
@@ -366,6 +370,92 @@ const messages: Record<string, { zh: string; en: string }> = {
   "settings.connection.wifi": { zh: "Wi-Fi 连接", en: "Wi-Fi" },
   "settings.connection.wifiHint": { zh: "需要电脑与手机在同一局域网", en: "PC and phone must share a LAN" },
   "settings.connection.wifiAction": { zh: "配置 Wi-Fi", en: "Set up Wi-Fi" },
+  "settings.connection.wifiConnected": {
+    zh: "已通过 Wi-Fi 连接 {address}",
+    en: "Connected over Wi-Fi at {address}",
+  },
+  "settings.connection.wifiUsbReady": {
+    zh: "USB 已连接，可开启无线调试",
+    en: "USB connected; wireless debugging can be enabled",
+  },
+  "settings.connection.wifiDisconnected": {
+    zh: "未连接无线设备",
+    en: "No wireless device connected",
+  },
+  "settings.connection.wifiPanelHint": {
+    zh: "Android 11+ 先配对再连接；旧设备可直接用 USB 一键开启。",
+    en: "On Android 11+ pair first, then connect. Older devices can switch over USB.",
+  },
+  "settings.connection.wifiHost": { zh: "手机 IP", en: "Phone IP" },
+  "settings.connection.wifiPort": { zh: "端口", en: "Port" },
+  "settings.connection.wifiConnect": { zh: "连接", en: "Connect" },
+  "settings.connection.wifiDisconnect": {
+    zh: "断开 Wi-Fi",
+    en: "Disconnect Wi-Fi",
+  },
+  "settings.connection.wifiEnable": {
+    zh: "通过 USB 开启无线调试",
+    en: "Enable wireless debugging over USB",
+  },
+  "settings.connection.wifiEnableHint": {
+    zh: "保持 USB 连接，应用会切换到 5555 端口。",
+    en: "Keep the USB cable connected while the app switches to port 5555.",
+  },
+  "settings.connection.wifiSwitch": { zh: "切换", en: "Switch" },
+  "settings.connection.wifiPairing": {
+    zh: "首次配对（Android 11+）",
+    en: "First-time pairing (Android 11+)",
+  },
+  "settings.connection.wifiPairingHint": {
+    zh: "在手机「无线调试 → 使用配对码配对设备」中查看端口和六位配对码。",
+    en: "Find the port and six-digit code under Wireless debugging → Pair device with pairing code.",
+  },
+  "settings.connection.wifiPairPort": { zh: "配对端口", en: "Pairing port" },
+  "settings.connection.wifiPairCode": { zh: "配对码", en: "Pairing code" },
+  "settings.connection.wifiPair": { zh: "配对并连接", en: "Pair and connect" },
+  "settings.connection.wifiDiscovered": {
+    zh: "发现的无线调试设备",
+    en: "Discovered wireless devices",
+  },
+  "settings.connection.wifiNone": {
+    zh: "未发现设备，请确认手机和电脑在同一局域网，并已开启无线调试。",
+    en: "Nothing found. Make sure both devices are on the same LAN and wireless debugging is on.",
+  },
+  "settings.connection.wifiRefresh": { zh: "重新发现", en: "Discover again" },
+  "settings.connection.wifiKindConnect": { zh: "连接", en: "Connect" },
+  "settings.connection.wifiKindPair": { zh: "配对", en: "Pair" },
+  "settings.connection.wifiPreview": {
+    zh: "Wi-Fi 连接仅在桌面应用中可用",
+    en: "Wi-Fi connections are available in the desktop app",
+  },
+  "settings.connection.wifiConnectSuccess": {
+    zh: "已连接到 {address}",
+    en: "Connected to {address}",
+  },
+  "settings.connection.wifiDisconnectedToast": {
+    zh: "已断开 Wi-Fi",
+    en: "Wi-Fi disconnected",
+  },
+  "settings.connection.wifiPaired": {
+    zh: "配对成功，正在连接…",
+    en: "Paired; connecting…",
+  },
+  "settings.connection.wifiPairHint": {
+    zh: "请输入手机显示的六位配对码",
+    en: "Enter the six-digit code shown on the phone",
+  },
+  "settings.connection.wifiPairFields": {
+    zh: "请填写手机 IP 和配对端口",
+    en: "Enter the phone IP and pairing port",
+  },
+  "settings.connection.wifiPairCodeHint": {
+    zh: "配对码必须是六位数字",
+    en: "The pairing code must be six digits",
+  },
+  "settings.connection.wifiFailed": {
+    zh: "Wi-Fi 操作失败：{reason}",
+    en: "Wi-Fi failed: {reason}",
+  },
   "settings.connection.adbPath": { zh: "ADB 路径", en: "ADB path" },
   "settings.connection.detect": { zh: "检测", en: "Detect" },
   "settings.connection.diagnostics": { zh: "网络诊断", en: "Diagnostics" },
@@ -430,7 +520,7 @@ const messages: Record<string, { zh: string; en: string }> = {
   "settings.about.builtWith": { zh: "使用 Tauri · scrcpy · React 构建", en: "Built with Tauri · scrcpy · React" },
   "settings.about.upToDate": { zh: "已是最新版本", en: "You are up to date" },
   "settings.about.adbFound": { zh: "ADB 37.0.4 · 已找到", en: "ADB 37.0.4 · found" },
-  "settings.connection.wifiNote": { zh: "当前使用 USB。Wi-Fi 需要电脑与手机接入同一局域网。", en: "USB is active. Wi-Fi requires both devices on the same LAN." },
+  "settings.connection.wifiNote": { zh: "电脑与手机需要接入同一局域网。首次配对请保持手机无线调试开启。", en: "Both devices must share a LAN. Keep wireless debugging on during first-time pairing." },
 
   "palette.placeholder": { zh: "搜索页面或操作…", en: "Search pages or actions…" },
   "palette.pages": { zh: "页面", en: "Pages" },

@@ -3542,12 +3542,210 @@ svg {
   background: var(--accent-soft);
 }
 
-.wifi-card > div {
+.wifi-card-body {
   display: flex;
   min-width: 0;
   flex: 1;
   flex-direction: column;
   gap: 2px;
+}
+
+.wifi-card-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.wifi-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: -2px 17px 17px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+}
+
+.wifi-panel-hint {
+  margin: 0;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.wifi-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wifi-field {
+  display: flex;
+  min-width: 130px;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wifi-field.is-port {
+  min-width: 82px;
+  flex: 0 0 82px;
+}
+
+.wifi-field span {
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.wifi-field input {
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  outline: none;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  font-size: 11px;
+}
+
+.wifi-field input:focus {
+  border-color: var(--accent);
+}
+
+.wifi-connect-button {
+  height: 32px;
+  flex: 0 0 auto;
+}
+
+.wifi-usb-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.wifi-usb-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.wifi-usb-row > div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wifi-usb-row strong {
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.wifi-usb-row span {
+  color: var(--faint);
+  font-size: 9.5px;
+}
+
+.wifi-pairing summary {
+  cursor: pointer;
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.wifi-pairing p {
+  margin: 6px 0 10px;
+  color: var(--faint);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+
+.wifi-discovered {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.wifi-discovered-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.wifi-service {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.wifi-service-kind {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wifi-service-kind.pairing {
+  color: var(--faint);
+  background: var(--surface-3);
+}
+
+.wifi-service-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wifi-service-body strong {
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.wifi-service-body span {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wifi-empty {
+  color: var(--faint);
+  font-size: 9.5px;
+  line-height: 1.5;
 }
 
 .wifi-card strong {

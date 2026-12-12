@@ -8,6 +8,7 @@ First public Windows build.
 - Read-only SMS with a verification-code banner, Windows notifications and an unread badge.
 - Two-way file manager: multi-select, drag and drop, copy/cut/paste, rename, delete, new folders, transfer queue and cancellation.
 - Device overview, live device facts, and persistent auto-connect, reconnect, close-to-tray and Windows startup settings.
+- USB and Wi-Fi connections: Android 11+ pairing, mDNS discovery, USB one-click `adb tcpip`, and same-LAN auto-reconnect.
 - Bundled scrcpy 5.0.1 and adb 37.0.4 — the installer needs no separate scrcpy or platform-tools installation.
 
 ## Install
@@ -24,7 +25,7 @@ adb shell pm grant com.android.shell android.permission.READ_SMS
 ## Notes
 
 - Windows 10/11 with the WebView2 runtime.
-- Installer size: 10.74 MB; installed footprint: 37.18 MB (bundled runtimes included).
-- The app connects over USB only; Wi-Fi is not implemented yet.
+- Installer size: 10.76 MB; installed footprint: 37.30 MB (bundled runtimes included).
+- The app connects over USB or Wi-Fi on the same LAN.
 - Clipboard sync is currently handled by scrcpy while the mirror is running.
-- SHA-256: `3C83ED55E0AFF7B65AD774AEF63862936508211FF7002A828D91713556FE9EA5`
+- SHA-256: `57EE29D2C2B6A8C958D9C263FE985B1A9AE9D360725F8A006DF23E4AD5577D2B`

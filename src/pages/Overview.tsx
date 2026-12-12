@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Unplug,
   Usb,
+  Wifi,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -119,7 +120,18 @@ export function Overview({
               <div className="meta-row">
                 <span>{t("overview.transport")}</span>
                 <strong>
-                  {device.transport} <em>·</em> {device.usbVersion}
+                  {device.transport}
+                  {device.transport === "USB" ? (
+                    <>
+                      {" "}
+                      <em>·</em> {device.usbVersion}
+                    </>
+                  ) : device.ip ? (
+                    <>
+                      {" "}
+                      <em>·</em> {device.ip}
+                    </>
+                  ) : null}
                 </strong>
               </div>
               <div className="meta-row">
@@ -176,7 +188,10 @@ export function Overview({
                 <div>
                   <strong>{t("overview.stable")}</strong>
                   <span className="mono">
-                    {device.usbVersion} · 38 ms
+                    {device.transport === "Wi-Fi"
+                      ? device.ip || "Wi-Fi"
+                      : device.usbVersion}{" "}
+                    · 38 ms
                   </span>
                 </div>
               </div>
@@ -234,6 +249,13 @@ export function Overview({
               >
                 <Usb size={14} />
                 {t("overview.connect")}
+              </button>
+              <button
+                className="btn ghost full"
+                onClick={() => onNavigate("settings")}
+              >
+                <Wifi size={14} />
+                {t("overview.wifiSetup")}
               </button>
             </div>
           </section>

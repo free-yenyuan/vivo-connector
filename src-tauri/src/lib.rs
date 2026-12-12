@@ -2,7 +2,7 @@ mod files;
 mod mirror;
 mod sms_watch;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::os::windows::process::CommandExt;
@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
@@ -33,6 +34,19 @@ struct AdbInfo {
 
 #[derive(Clone)]
 struct CloseToTrayState(Arc<AtomicBool>);
+
+#[derive(Serialize)]
+struct WifiService {
+    name: String,
+    service: String,
+    address: String,
+}
+
+#[derive(Serialize)]
+struct WifiConnectResult {
+    address: String,
+    message: String,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,6 +120,177 @@ async fn adb_status() -> AdbInfo {
             version: String::new(),
         },
     }
+}
+
+fn normalize_wifi_endpoint(value: &str) -> Result<String, String> {
+    let value = value.trim();
+    let (host, port) = value
+        .rsplit_once(':')
+        .ok_or_else(|| "enter an address like 192.168.1.5:5555".to_string())?;
+    let host: std::net::Ipv4Addr = host
+        .parse()
+        .map_err(|_| "enter a valid IPv4 address".to_string())?;
+    let port: u16 = port
+        .parse()
+        .map_err(|_| "enter a valid port".to_string())?;
+    if port == 0 {
+        return Err("port must be between 1 and 65535".to_string());
+    }
+    Ok(format!("{host}:{port}"))
+}
+
+fn parse_inet_ip(text: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("inet ") {
+            if let Some(value) = rest.split_whitespace().next() {
+                let ip = value.split('/').next().unwrap_or_default();
+                if ip.parse::<std::net::Ipv4Addr>().is_ok() {
+                    return Some(ip.to_string());
+                }
+            }
+        }
+        if let Some((_, rest)) = line.split_once(" src ") {
+            if let Some(value) = rest.split_whitespace().next() {
+                if value.parse::<std::net::Ipv4Addr>().is_ok() {
+                    return Some(value.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn phone_wifi_ip(serial: &str) -> Result<String, String> {
+    if let Ok(output) = adb_shell(serial, "ip -f inet addr show wlan0") {
+        if let Some(ip) = parse_inet_ip(&output) {
+            return Ok(ip);
+        }
+    }
+    if let Ok(output) = adb_shell(serial, "ip route") {
+        if let Some(ip) = parse_inet_ip(&output) {
+            return Ok(ip);
+        }
+    }
+    if let Ok(output) = adb_shell(serial, "getprop dhcp.wlan0.ipaddress") {
+        let value = output.trim();
+        if value.parse::<std::net::Ipv4Addr>().is_ok() {
+            return Ok(value.to_string());
+        }
+    }
+    Err("the phone has no Wi-Fi address; connect it to a Wi-Fi network first".to_string())
+}
+
+fn parse_mdns_services(text: &str) -> Vec<WifiService> {
+    let mut seen = HashSet::new();
+    let mut services = Vec::new();
+
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.to_lowercase().starts_with("list of") {
+            continue;
+        }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let Some(name) = parts.first() else {
+            continue;
+        };
+        let mut kind: Option<&str> = None;
+        let mut address: Option<String> = None;
+
+        for part in &parts {
+            if part.contains("_adb-tls-connect") {
+                kind = Some("connect");
+            } else if part.contains("_adb-tls-pairing") {
+                kind = Some("pairing");
+            }
+            if let Some((_, port)) = part.rsplit_once(':') {
+                let port = port.trim_end_matches('.');
+                if !port.is_empty() && port.chars().all(|ch| ch.is_ascii_digit()) {
+                    address = Some(part.trim_end_matches('.').to_string());
+                }
+            }
+        }
+
+        if let (Some(kind), Some(address)) = (kind, address) {
+            if seen.insert(format!("{kind}:{address}")) {
+                services.push(WifiService {
+                    name: name.to_string(),
+                    service: kind.to_string(),
+                    address,
+                });
+            }
+        }
+    }
+
+    services
+}
+
+fn connect_wifi_endpoint(address: &str) -> Result<String, String> {
+    let address = normalize_wifi_endpoint(address)?;
+    let output = run_adb(&["connect", &address])?;
+    let text = output.trim().to_string();
+    let lower = text.to_lowercase();
+    if lower.contains("failed") || lower.contains("cannot") || lower.contains("unable") {
+        return Err(text);
+    }
+    thread::sleep(Duration::from_millis(400));
+    Ok(text)
+}
+
+#[tauri::command]
+async fn wifi_discover() -> Result<Vec<WifiService>, String> {
+    let output = run_adb(&["mdns", "services"])?;
+    Ok(parse_mdns_services(&output))
+}
+
+#[tauri::command]
+async fn wifi_connect(address: String) -> Result<String, String> {
+    connect_wifi_endpoint(&address)
+}
+
+#[tauri::command]
+async fn wifi_pair(address: String, code: String) -> Result<String, String> {
+    let address = normalize_wifi_endpoint(&address)?;
+    let code = code.trim();
+    if code.len() != 6 || !code.chars().all(|ch| ch.is_ascii_digit()) {
+        return Err("the pairing code must be 6 digits".to_string());
+    }
+    let output = run_adb(&["pair", &address, code])?;
+    let text = output.trim().to_string();
+    let lower = text.to_lowercase();
+    if lower.contains("successfully paired") || lower.contains("already paired") {
+        thread::sleep(Duration::from_millis(500));
+        Ok(text)
+    } else {
+        Err(text)
+    }
+}
+
+#[tauri::command]
+async fn wifi_disconnect(address: String) -> Result<(), String> {
+    let address = normalize_wifi_endpoint(&address)?;
+    let _ = run_adb(&["disconnect", &address])?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn wifi_ip(serial: String) -> Result<String, String> {
+    phone_wifi_ip(&serial)
+}
+
+#[tauri::command]
+async fn wifi_enable(serial: String, port: Option<u16>) -> Result<WifiConnectResult, String> {
+    let port = port.unwrap_or(5555);
+    if port == 0 {
+        return Err("port must be between 1 and 65535".to_string());
+    }
+    let ip = phone_wifi_ip(&serial)?;
+    let port_text = port.to_string();
+    run_adb(&["-s", &serial, "tcpip", &port_text])?;
+    thread::sleep(Duration::from_millis(1200));
+    let address = format!("{ip}:{port}");
+    let message = connect_wifi_endpoint(&address)?;
+    Ok(WifiConnectResult { address, message })
 }
 
 #[tauri::command]
@@ -390,6 +575,17 @@ async fn get_device_info(serial: String) -> Result<DeviceInfo, String> {
         })
         .unwrap_or_else(|| "—".to_string());
 
+    let transport = if serial.contains(':') {
+        "Wi-Fi".to_string()
+    } else {
+        "USB".to_string()
+    };
+    let usb_version = if transport == "Wi-Fi" {
+        "Wireless".to_string()
+    } else {
+        "USB 2.0".to_string()
+    };
+
     Ok(DeviceInfo {
         serial: serial.clone(),
         name,
@@ -403,9 +599,9 @@ async fn get_device_info(serial: String) -> Result<DeviceInfo, String> {
         resolution,
         refresh: 144,
         ip,
-        transport: "USB".to_string(),
+        transport,
         adb: adb_version(),
-        usb_version: "USB 2.0".to_string(),
+        usb_version,
     })
 }
 
@@ -630,6 +826,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             adb_status,
+            wifi_discover,
+            wifi_connect,
+            wifi_pair,
+            wifi_disconnect,
+            wifi_ip,
+            wifi_enable,
             set_close_to_tray,
             autostart_status,
             set_autostart,
@@ -667,4 +869,44 @@ pub fn run() {
                 mirror::shutdown(app);
             }
         });
+}
+
+#[cfg(test)]
+mod wifi_tests {
+    use super::*;
+
+    #[test]
+    fn parses_mdns_services() {
+        let text = "List of discovered mdns services\n\
+                    adb-ABC123\t_adb-tls-connect._tcp\t192.168.1.42:37123\n\
+                    adb-ABC123\t_adb-tls-pairing._tcp\t192.168.1.42:41234\n\
+                    adb-DEF456\t_adb-tls-connect._tcp\t192.168.1.43:5555\n";
+        let services = parse_mdns_services(text);
+        assert_eq!(services.len(), 3);
+        assert_eq!(services[0].service, "connect");
+        assert_eq!(services[0].address, "192.168.1.42:37123");
+        assert_eq!(services[1].service, "pairing");
+        assert_eq!(services[2].name, "adb-DEF456");
+    }
+
+    #[test]
+    fn parses_wifi_ip() {
+        let addr = "2: wlan0: <BROADCAST> mtu 1500\n\
+                    inet 192.168.1.42/24 brd 192.168.1.255 scope global wlan0\n";
+        assert_eq!(parse_inet_ip(addr).as_deref(), Some("192.168.1.42"));
+
+        let route = "default via 192.168.1.1 dev wlan0 proto dhcp src 192.168.1.42 metric 303";
+        assert_eq!(parse_inet_ip(route).as_deref(), Some("192.168.1.42"));
+    }
+
+    #[test]
+    fn validates_wifi_endpoints() {
+        assert_eq!(
+            normalize_wifi_endpoint(" 192.168.1.42:5555 ").unwrap(),
+            "192.168.1.42:5555"
+        );
+        assert!(normalize_wifi_endpoint("192.168.1.42").is_err());
+        assert!(normalize_wifi_endpoint("192.168.1.42:0").is_err());
+        assert!(normalize_wifi_endpoint("not-an-ip:5555").is_err());
+    }
 }
