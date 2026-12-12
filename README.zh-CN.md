@@ -22,8 +22,9 @@
 - Windows 10/11（WebView2 运行时）
 - Node.js 22+
 - Rust 1.80+
-- Android SDK Platform-Tools（`adb`），用于读取真实设备数据
-- scrcpy 5.x，用于镜像：`winget install Genymobile.scrcpy`
+- 仅开发时需要：Android SDK Platform-Tools（`adb`）和 scrcpy 5.x
+  （`winget install Google.PlatformTools`、`winget install Genymobile.scrcpy`）。
+  发布安装包已内置两者。
 - 已开启 USB 调试的手机
 
 ## 运行
@@ -36,15 +37,16 @@ npm run tauri dev    # 原生桌面窗口
 
 浏览器预览使用模拟数据。Tauri 后端提供 `app_info`、`list_devices`、`get_device_info`、`query_sms`、`list_files`、`start_mirror`、`update_mirror_rect` 和 `stop_mirror`；分页和文件传输随后接入。
 
-`adb` 会从 `ADB_PATH`、`PATH`、WinGet 或 Android SDK 路径中查找。`scrcpy` 会从 `SCRCPY_PATH`、应用目录、`PATH` 或 WinGet 包目录中查找。镜像把 scrcpy 窗口作为应用窗口的原生子窗口嵌入，因此会跟随窗口缩放和移动。镜像与串流设置会被记住；在镜像页修改后会自动重连生效，在设置页修改则在下次开始镜像时生效。
+`adb` 和 `scrcpy` 会优先使用 `ADB_PATH` / `SCRCPY_PATH`，其次使用安装包内的 `resources\scrcpy`，最后才查找 `PATH`、WinGet 或 Android SDK。镜像把 scrcpy 窗口作为应用窗口的原生子窗口嵌入，因此会跟随窗口缩放和移动。镜像与串流设置会被记住；在镜像页修改后会自动重连生效，在设置页修改则在下次开始镜像时生效。
 
 ## 构建
 
 ```powershell
+npm run prepare:runtime   # 把 scrcpy 和 adb 复制到 src-tauri/resources/scrcpy
 npm run tauri build
 ```
 
-Windows 安装包输出到 `src-tauri/target/release/bundle/nsis/`。
+`prepare:runtime` 会自动查找 WinGet 安装，也可以用 `SCRCPY_SOURCE`、`ADB_SOURCE` 指向已有目录。Windows 安装包输出到 `src-tauri/target/release/bundle/nsis/`，其中已包含两个运行时，安装后无需另外安装 scrcpy 或 platform-tools。
 
 ## 短信权限
 
@@ -86,9 +88,10 @@ UI 规则见 [`docs/ui-standard.md`](docs/ui-standard.md)：每页只做一件�
 3. [x] 新短信提示：Windows 通知、应用内提示卡、验证码复制。
 4. [x] 通过 scrcpy 实现实时镜像：视频、系统声音、鼠标键盘、嵌入窗口。
 5. [x] 手机与电脑文件浏览、上传下载、新建文件夹、传输队列。
-6. 剪贴板同步、后台仅控制会话、内置 scrcpy 运行时。
-7. Wi-Fi 配对与同一局域网自动连接。
-8. 公开发布 GitHub Release、未签名安装包 + SHA-256，之后再做代码签名。
+6. [x] 内置 scrcpy 与 adb 运行时。
+7. 剪贴板同步与后台仅控制会话。
+8. Wi-Fi 配对与同一局域网自动连接。
+9. 公开发布 GitHub Release、未签名安装包 + SHA-256，之后再做代码签名。
 
 ## 安全
 

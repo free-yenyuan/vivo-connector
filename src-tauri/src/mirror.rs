@@ -544,6 +544,7 @@ pub fn find_scrcpy() -> Result<PathBuf, String> {
                 "scrcpy.exe",
                 "scrcpy\\scrcpy.exe",
                 "resources\\scrcpy\\scrcpy.exe",
+                "resources\\scrcpy.exe",
             ] {
                 let candidate = dir.join(relative);
                 if candidate.exists() {

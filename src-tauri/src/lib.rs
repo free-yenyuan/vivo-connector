@@ -155,6 +155,22 @@ pub(crate) fn find_adb() -> Result<PathBuf, String> {
         }
     }
 
+    if let Ok(exe) = env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for relative in [
+                "resources\\scrcpy\\adb.exe",
+                "resources\\adb.exe",
+                "resources\\platform-tools\\adb.exe",
+                "adb.exe",
+            ] {
+                let candidate = dir.join(relative);
+                if candidate.exists() {
+                    return Ok(candidate);
+                }
+            }
+        }
+    }
+
     if Command::new("adb")
         .arg("version")
         .creation_flags(CREATE_NO_WINDOW)

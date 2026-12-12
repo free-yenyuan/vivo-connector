@@ -36,3 +36,7 @@ Desktop.ini
 
 # local binaries and symbols
 *.pdb
+
+# bundled runtime (fetch with npm run prepare:runtime)
+src-tauri/resources/scrcpy/*
+!src-tauri/resources/scrcpy/README.md
