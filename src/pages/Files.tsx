@@ -39,19 +39,16 @@ import {
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { listen } from "@tauri-apps/api/event";
 import type { DragDropEvent } from "@tauri-apps/api/webview";
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
 import {
   localFiles as mockLocalFiles,
   phoneFiles as mockPhoneFiles,
-  transfers as seedTransfers,
 } from "../mock/data";
 import {
   canUseAdb,
   fileKind,
-  formatBytes,
   listFiles,
   remoteFilesToEntries,
 } from "../lib/adb";
@@ -69,7 +66,6 @@ import {
   startPull,
   startPush,
   toLocalEntry,
-  type FileTransferEvent,
   type TransferStart,
 } from "../lib/files";
 import type { FileEntry, FileKind, Transfer } from "../types";
@@ -85,16 +81,20 @@ type PaneId = "phone" | "local";
 type ClipboardState = {
   pane: PaneId;
   mode: "copy" | "cut";
-  path: string;
-  name: string;
-  isDir: boolean;
+  items: {
+    path: string;
+    name: string;
+    isDir: boolean;
+  }[];
 };
 
 type DragPayload = {
   pane: PaneId;
-  path: string;
-  name: string;
-  isDir: boolean;
+  items: {
+    path: string;
+    name: string;
+    isDir: boolean;
+  }[];
 };
 
 type MenuState = {
@@ -105,7 +105,7 @@ type MenuState = {
 };
 
 type RenameState = { pane: PaneId; entry: FileEntry };
-type DeleteState = { pane: PaneId; entry: FileEntry };
+type DeleteState = { pane: PaneId; entries: FileEntry[] };
 type FolderState = { pane: PaneId };
 
 function FileKindIcon({ kind }: { kind: FileKind }) {
@@ -204,7 +204,7 @@ function FileRow({
   entry: FileEntry;
   selected: boolean;
   dropTarget: boolean;
-  onSelect: () => void;
+  onSelect: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onAction: () => void;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onDragStart: (event: ReactDragEvent<HTMLDivElement>) => void;
@@ -232,7 +232,7 @@ function FileRow({
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onSelect();
+          onSelect(event as unknown as ReactMouseEvent<HTMLDivElement>);
         }
       }}
     >
@@ -275,11 +275,21 @@ export function Files({
   serial,
   storageTotal,
   storageFree,
+  transfers,
+  refreshKey,
+  onAddTransfer,
+  onRemoveTransfer,
+  onCancelTransfer,
 }: {
   notify: (message: string) => void;
   serial: string | null;
   storageTotal: number;
   storageFree: number;
+  transfers: Transfer[];
+  refreshKey: number;
+  onAddTransfer: (start: TransferStart) => void;
+  onRemoveTransfer: (id: string) => void;
+  onCancelTransfer: (id: string) => void;
 }) {
   const { t, lang } = useI18n();
   const live = canUseAdb();
@@ -293,13 +303,14 @@ export function Files({
   const [localParent, setLocalParent] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [localLoading, setLocalLoading] = useState(live);
-  const [phoneSelected, setPhoneSelected] = useState(live ? "" : "f7");
-  const [localSelected, setLocalSelected] = useState(live ? "" : "l4");
+  const [phoneSelected, setPhoneSelected] = useState<Set<string>>(
+    () => new Set(live ? [] : ["f7"]),
+  );
+  const [localSelected, setLocalSelected] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [activePane, setActivePane] = useState<PaneId>("phone");
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
-  const [transfers, setTransfers] = useState<Transfer[]>(
-    live ? [] : seedTransfers,
-  );
   const [phoneRevision, setPhoneRevision] = useState(0);
   const [localRevision, setLocalRevision] = useState(0);
   const [dropPane, setDropPane] = useState<PaneId | null>(null);
@@ -311,12 +322,14 @@ export function Files({
   const [renameName, setRenameName] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<DeleteState | null>(null);
 
+  const refreshSeen = useRef(refreshKey);
   const phonePaneRef = useRef<HTMLElement | null>(null);
   const phoneCrumbsRef = useRef<HTMLDivElement | null>(null);
   const localCrumbsRef = useRef<HTMLDivElement | null>(null);
   const phonePathRef = useRef(phonePath);
   const localPathRef = useRef(localPath);
   const serialRef = useRef(serial);
+  const selectionAnchor = useRef<{ pane: PaneId; id: string } | null>(null);
   phonePathRef.current = phonePath;
   localPathRef.current = localPath;
   serialRef.current = serial;
@@ -408,75 +421,17 @@ export function Files({
     const element = phoneCrumbsRef.current;
     if (element) element.scrollLeft = element.scrollWidth;
   }, [phonePath]);
-
   useEffect(() => {
     const element = localCrumbsRef.current;
     if (element) element.scrollLeft = element.scrollWidth;
   }, [localPath]);
 
-  const upsertTransfer = useCallback((start: TransferStart) => {
-    setTransfers((current) => {
-      if (current.some((item) => item.id === start.id)) return current;
-      const transfer: Transfer = {
-        id: start.id,
-        name: start.name,
-        direction: start.direction,
-        progress: 0,
-        state: "active",
-        size: formatBytes(start.bytes),
-      };
-      return [transfer, ...current];
-    });
-  }, []);
-
   useEffect(() => {
-    if (!live) return;
-    let disposed = false;
-
-    const unlisten = listen<FileTransferEvent>("file-transfer", (event) => {
-      if (disposed) return;
-      const payload = event.payload;
-      const transfer: Transfer = {
-        id: payload.id,
-        name: payload.name,
-        direction: payload.direction,
-        progress: payload.state === "done" ? 100 : payload.progress,
-        state: payload.state,
-        size: formatBytes(payload.bytes),
-        error: payload.error ?? undefined,
-      };
-
-      setTransfers((current) => {
-        if (!current.some((item) => item.id === payload.id)) {
-          return [transfer, ...current];
-        }
-        return current.map((item) =>
-          item.id === payload.id ? transfer : item,
-        );
-      });
-
-      if (payload.state === "done") {
-        setPhoneRevision((value) => value + 1);
-        setLocalRevision((value) => value + 1);
-        notify(
-          payload.direction === "up"
-            ? t("files.uploadDone", { name: payload.name })
-            : t("files.downloadDone", { name: payload.name }),
-        );
-      } else if (payload.state === "error") {
-        notify(
-          t("files.transferFailed", {
-            reason: payload.error ?? t("files.failed"),
-          }),
-        );
-      }
-    });
-
-    return () => {
-      disposed = true;
-      void unlisten.then((dispose) => dispose());
-    };
-  }, [live, notify, t]);
+    if (refreshSeen.current === refreshKey) return;
+    refreshSeen.current = refreshKey;
+    setPhoneRevision((value) => value + 1);
+    setLocalRevision((value) => value + 1);
+  }, [refreshKey]);
 
   const failed = useCallback(
     (error: unknown) => {
@@ -497,7 +452,7 @@ export function Files({
       }
       try {
         const start = await startPush(serial, path, targetDir, deleteSource);
-        upsertTransfer(start);
+        onAddTransfer(start);
         notify(t("files.uploading", { name: start.name }));
         return true;
       } catch (error) {
@@ -505,7 +460,7 @@ export function Files({
         return false;
       }
     },
-    [failed, live, notify, serial, t, upsertTransfer],
+    [failed, live, notify, onAddTransfer, serial, t],
   );
 
   const beginPull = useCallback(
@@ -521,7 +476,7 @@ export function Files({
       try {
         const target = targetDir || localPath || (await defaultLocalDir());
         const start = await startPull(serial, remotePath, target, deleteSource);
-        upsertTransfer(start);
+        onAddTransfer(start);
         notify(t("files.downloading", { name: start.name }));
         return true;
       } catch (error) {
@@ -529,73 +484,126 @@ export function Files({
         return false;
       }
     },
-    [failed, live, localPath, notify, serial, t, upsertTransfer],
+    [failed, live, localPath, notify, onAddTransfer, serial, t],
   );
 
   const phoneFiles = live ? phoneEntries ?? [] : mockPhoneFiles;
   const localFiles = live ? localEntries ?? [] : mockLocalFiles;
-  const selectedPhone =
-    phoneFiles.find((entry) => entry.id === phoneSelected) ?? null;
-  const selectedLocal =
-    localFiles.find((entry) => entry.id === localSelected) ?? null;
-  const selectedEntry = activePane === "phone" ? selectedPhone : selectedLocal;
+  const selectedIds = activePane === "phone" ? phoneSelected : localSelected;
+  const selectedFiles = activePane === "phone" ? phoneFiles : localFiles;
+  const selectedEntries = selectedFiles.filter((entry) =>
+    selectedIds.has(entry.id),
+  );
+  const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
   const selectedPath = selectedEntry
     ? activePane === "phone"
       ? remoteJoin(phonePath, selectedEntry.name)
       : selectedEntry.path ?? selectedEntry.id
     : null;
 
-  const selectEntry = (pane: PaneId, entry: FileEntry) => {
-    setActivePane(pane);
+  const setPaneSelection = (pane: PaneId, next: Set<string>) => {
     if (pane === "phone") {
-      setPhoneSelected(entry.id);
-      setLocalSelected("");
+      setPhoneSelected(next);
+      setLocalSelected(new Set());
     } else {
-      setLocalSelected(entry.id);
-      setPhoneSelected("");
+      setLocalSelected(next);
+      setPhoneSelected(new Set());
     }
+    if (!next.size) selectionAnchor.current = null;
+  };
+
+  const selectEntry = (
+    pane: PaneId,
+    entry: FileEntry,
+    modifiers?: { ctrlKey?: boolean; shiftKey?: boolean },
+  ) => {
+    setActivePane(pane);
+    const current = pane === "phone" ? phoneSelected : localSelected;
+    const list = pane === "phone" ? phoneFiles : localFiles;
+
+    if (modifiers?.shiftKey && selectionAnchor.current?.pane === pane) {
+      const from = list.findIndex(
+        (item) => item.id === selectionAnchor.current!.id,
+      );
+      const to = list.findIndex((item) => item.id === entry.id);
+      if (from >= 0 && to >= 0) {
+        const [start, end] = from < to ? [from, to] : [to, from];
+        const range = new Set(current);
+        for (let index = start; index <= end; index += 1) {
+          range.add(list[index].id);
+        }
+        setPaneSelection(pane, range);
+        return;
+      }
+    }
+
+    if (modifiers?.ctrlKey) {
+      const next = new Set(current);
+      if (next.has(entry.id)) next.delete(entry.id);
+      else next.add(entry.id);
+      setPaneSelection(pane, next);
+      selectionAnchor.current = { pane, id: entry.id };
+      return;
+    }
+
+    setPaneSelection(pane, new Set([entry.id]));
+    selectionAnchor.current = { pane, id: entry.id };
   };
 
   const clearSelection = () => {
-    setPhoneSelected("");
-    setLocalSelected("");
+    setPhoneSelected(new Set());
+    setLocalSelected(new Set());
+    selectionAnchor.current = null;
   };
 
   const entryPath = (pane: PaneId, entry: FileEntry) =>
     pane === "phone" ? remoteJoin(phonePath, entry.name) : entry.path ?? entry.id;
 
-  const transferEntry = (pane: PaneId, entry: FileEntry) => {
-    if (pane === "local") {
-      void beginPush(entry.path ?? entry.id, phonePath);
-    } else {
-      void beginPull(remoteJoin(phonePath, entry.name));
+  const transferEntries = (pane: PaneId, entries: FileEntry[]) => {
+    for (const entry of entries) {
+      if (pane === "local") {
+        void beginPush(entry.path ?? entry.id, phonePath);
+      } else {
+        void beginPull(remoteJoin(phonePath, entry.name));
+      }
     }
   };
 
   const openEntry = (pane: PaneId, entry: FileEntry) => {
     if (entry.kind !== "folder") return;
     if (pane === "phone") {
-      setPhoneSelected("");
+      setPhoneSelected(new Set());
       setPhonePath(remoteJoin(phonePath, entry.name));
     } else {
-      setLocalSelected("");
+      setLocalSelected(new Set());
       if (entry.path) setLocalPath(entry.path);
     }
+    selectionAnchor.current = null;
   };
 
-  const copyEntry = (pane: PaneId, entry: FileEntry, mode: "copy" | "cut") => {
-    const path = entryPath(pane, entry);
+  const copyEntries = (
+    pane: PaneId,
+    entries: FileEntry[],
+    mode: "copy" | "cut",
+  ) => {
+    if (!entries.length) return;
     setClipboard({
       pane,
       mode,
-      path,
-      name: entry.name,
-      isDir: entry.kind === "folder",
+      items: entries.map((entry) => ({
+        path: entryPath(pane, entry),
+        name: entry.name,
+        isDir: entry.kind === "folder",
+      })),
     });
     notify(
-      mode === "copy"
-        ? t("files.copied", { name: entry.name })
-        : t("files.cutDone", { name: entry.name }),
+      entries.length === 1
+        ? mode === "copy"
+          ? t("files.copied", { name: entries[0].name })
+          : t("files.cutDone", { name: entries[0].name })
+        : mode === "copy"
+          ? t("files.copiedCount", { count: entries.length })
+          : t("files.cutCount", { count: entries.length }),
     );
   };
 
@@ -624,36 +632,47 @@ export function Files({
     const move = clip.mode === "cut";
 
     if (clip.pane === targetPane) {
-      if (targetPane === "phone") {
-        const parent = remoteParent(clip.path);
-        if (move && parent === targetDir) return;
-        try {
-          await copyRemote(serial!, [clip.path], targetDir, move);
+      const items = clip.items.filter((item) => {
+        const parent =
+          targetPane === "phone"
+            ? remoteParent(item.path)
+            : localParentPath(item.path);
+        return !(move && parent !== null && samePath(parent, targetDir));
+      });
+      if (!items.length) return;
+      try {
+        if (targetPane === "phone") {
+          await copyRemote(
+            serial!,
+            items.map((item) => item.path),
+            targetDir,
+            move,
+          );
           setPhoneRevision((value) => value + 1);
-          notify(move ? t("files.moved") : t("files.pasted"));
-          if (move) setClipboard(null);
-        } catch (error) {
-          failed(error);
-        }
-      } else {
-        const parent = localParentPath(clip.path);
-        if (move && samePath(parent, targetDir)) return;
-        try {
-          await copyLocal([clip.path], targetDir, move);
+        } else {
+          await copyLocal(
+            items.map((item) => item.path),
+            targetDir,
+            move,
+          );
           setLocalRevision((value) => value + 1);
-          notify(move ? t("files.moved") : t("files.pasted"));
-          if (move) setClipboard(null);
-        } catch (error) {
-          failed(error);
         }
+        notify(move ? t("files.moved") : t("files.pasted"));
+        if (move) setClipboard(null);
+      } catch (error) {
+        failed(error);
       }
       return;
     }
 
-    const started =
-      targetPane === "phone"
-        ? await beginPush(clip.path, targetDir, move)
-        : await beginPull(clip.path, targetDir, move);
+    let started = 0;
+    for (const item of clip.items) {
+      const ok =
+        targetPane === "phone"
+          ? await beginPush(item.path, targetDir, move)
+          : await beginPull(item.path, targetDir, move);
+      if (ok) started += 1;
+    }
 
     if (started && move) setClipboard(null);
   };
@@ -670,49 +689,70 @@ export function Files({
       return;
     }
 
-    const sourcePath = item.path.replace(/[\\/]+$/, "");
     const destination = targetDir.replace(/[\\/]+$/, "");
-    if (samePath(sourcePath, destination)) return;
-    if (
-      item.isDir &&
-      (destination.toLowerCase().startsWith(`${sourcePath.toLowerCase()}/`) ||
-        destination
-          .toLowerCase()
-          .startsWith(`${sourcePath.toLowerCase()}\\`))
-    ) {
-      return;
-    }
+    const valid = item.items.filter((entry) => {
+      const sourcePath = entry.path.replace(/[\\/]+$/, "");
+      if (samePath(sourcePath, destination)) return false;
+      if (
+        entry.isDir &&
+        (destination.toLowerCase().startsWith(`${sourcePath.toLowerCase()}/`) ||
+          destination
+            .toLowerCase()
+            .startsWith(`${sourcePath.toLowerCase()}\\`))
+      ) {
+        return false;
+      }
+      if (item.pane === targetPane) {
+        const parent =
+          targetPane === "phone"
+            ? remoteParent(entry.path)
+            : localParentPath(entry.path);
+        if (
+          !copyOnly &&
+          parent !== null &&
+          samePath(parent, targetDir)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+    if (!valid.length) return;
 
     if (item.pane === targetPane) {
       const move = !copyOnly;
-      if (targetPane === "phone") {
-        if (move && remoteParent(item.path) === targetDir) return;
-        const currentSerial = serialRef.current;
-        if (!currentSerial) return;
-        try {
-          await copyRemote(currentSerial, [item.path], targetDir, move);
+      try {
+        if (targetPane === "phone") {
+          const currentSerial = serialRef.current;
+          if (!currentSerial) return;
+          await copyRemote(
+            currentSerial,
+            valid.map((entry) => entry.path),
+            targetDir,
+            move,
+          );
           setPhoneRevision((value) => value + 1);
-          notify(move ? t("files.moved") : t("files.pasted"));
-        } catch (error) {
-          failed(error);
-        }
-      } else {
-        if (move && samePath(localParentPath(item.path), targetDir)) return;
-        try {
-          await copyLocal([item.path], targetDir, move);
+        } else {
+          await copyLocal(
+            valid.map((entry) => entry.path),
+            targetDir,
+            move,
+          );
           setLocalRevision((value) => value + 1);
-          notify(move ? t("files.moved") : t("files.pasted"));
-        } catch (error) {
-          failed(error);
         }
+        notify(move ? t("files.moved") : t("files.pasted"));
+      } catch (error) {
+        failed(error);
       }
       return;
     }
 
-    if (targetPane === "phone") {
-      await beginPush(item.path, targetDir, false);
-    } else {
-      await beginPull(item.path, targetDir, false);
+    for (const entry of valid) {
+      if (targetPane === "phone") {
+        await beginPush(entry.path, targetDir, false);
+      } else {
+        await beginPull(entry.path, targetDir, false);
+      }
     }
   };
 
@@ -748,13 +788,13 @@ export function Files({
           remoteJoin(phonePath, renameTarget.entry.name),
           name,
         );
-        setPhoneSelected(name);
+        setPhoneSelected(new Set([name]));
         setPhoneRevision((value) => value + 1);
       } else {
         const path = renameTarget.entry.path ?? renameTarget.entry.id;
         await renameLocal(path, name);
         const parent = path.slice(0, Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/")) + 1);
-        setLocalSelected(`${parent}${name}`);
+        setLocalSelected(new Set([`${parent}${name}`]));
         setLocalRevision((value) => value + 1);
       }
       setRenameTarget(null);
@@ -764,9 +804,10 @@ export function Files({
     }
   };
 
-  const openDelete = (pane: PaneId, entry: FileEntry) => {
+  const openDelete = (pane: PaneId, entries: FileEntry[]) => {
     setContextMenu(null);
-    setDeleteTarget({ pane, entry });
+    if (!entries.length) return;
+    setDeleteTarget({ pane, entries });
   };
 
   const confirmDelete = async () => {
@@ -779,20 +820,22 @@ export function Files({
     }
 
     try {
-      if (deleteTarget.pane === "phone") {
-        if (!serial) {
-          notify(t("files.noDevice"));
-          return;
+      for (const entry of deleteTarget.entries) {
+        if (deleteTarget.pane === "phone") {
+          if (!serial) {
+            notify(t("files.noDevice"));
+            return;
+          }
+          await deleteRemote(serial, remoteJoin(phonePath, entry.name));
+        } else {
+          await deleteLocal(entry.path ?? entry.id);
         }
-        await deleteRemote(
-          serial,
-          remoteJoin(phonePath, deleteTarget.entry.name),
-        );
-        setPhoneSelected("");
+      }
+      if (deleteTarget.pane === "phone") {
+        setPhoneSelected(new Set());
         setPhoneRevision((value) => value + 1);
       } else {
-        await deleteLocal(deleteTarget.entry.path ?? deleteTarget.entry.id);
-        setLocalSelected("");
+        setLocalSelected(new Set());
         setLocalRevision((value) => value + 1);
       }
       setDeleteTarget(null);
@@ -839,7 +882,7 @@ export function Files({
           return;
         }
         await createRemoteDir(serial, phonePath, name);
-        setPhoneSelected(name);
+        setPhoneSelected(new Set([name]));
         setPhoneRevision((value) => value + 1);
       } else {
         if (!localPath) {
@@ -847,7 +890,7 @@ export function Files({
           return;
         }
         await createLocalDir(localPath, name);
-        setLocalSelected(joinLocal(localPath, name));
+        setLocalSelected(new Set([joinLocal(localPath, name)]));
         setLocalRevision((value) => value + 1);
       }
       setFolderModal(null);
@@ -874,7 +917,12 @@ export function Files({
     event.preventDefault();
     event.stopPropagation();
     setActivePane(pane);
-    if (entry) selectEntry(pane, entry);
+    if (entry) {
+      const current = pane === "phone" ? phoneSelected : localSelected;
+      if (!current.has(entry.id)) selectEntry(pane, entry);
+    } else {
+      setPaneSelection(pane, new Set());
+    }
     const width = 200;
     const height = entry ? 260 : 150;
     setContextMenu({
@@ -923,7 +971,7 @@ export function Files({
       if (!currentSerial) return;
       try {
         const start = await startPush(currentSerial, path, targetDir, false);
-        upsertTransfer(start);
+        onAddTransfer(start);
         notify(t("files.uploading", { name: start.name }));
       } catch (error) {
         notify(t("files.actionFailed", { reason: String(error) }));
@@ -1003,7 +1051,7 @@ export function Files({
       disposed = true;
       unlisten?.();
     };
-  }, [live, notify, t, upsertTransfer]);
+  }, [live, notify, onAddTransfer, t]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1019,14 +1067,22 @@ export function Files({
       if (folderModal || renameTarget || deleteTarget || contextMenu) return;
 
       const mod = event.ctrlKey || event.metaKey;
-      if (mod && event.key.toLowerCase() === "c" && selectedEntry) {
+      if (mod && event.key.toLowerCase() === "a") {
         event.preventDefault();
-        copyEntry(activePane, selectedEntry, "copy");
+        setPaneSelection(
+          activePane,
+          new Set(selectedFiles.map((entry) => entry.id)),
+        );
         return;
       }
-      if (mod && event.key.toLowerCase() === "x" && selectedEntry) {
+      if (mod && event.key.toLowerCase() === "c" && selectedEntries.length) {
         event.preventDefault();
-        copyEntry(activePane, selectedEntry, "cut");
+        copyEntries(activePane, selectedEntries, "copy");
+        return;
+      }
+      if (mod && event.key.toLowerCase() === "x" && selectedEntries.length) {
+        event.preventDefault();
+        copyEntries(activePane, selectedEntries, "cut");
         return;
       }
       if (mod && event.key.toLowerCase() === "v") {
@@ -1039,14 +1095,13 @@ export function Files({
         openRename(activePane, selectedEntry);
         return;
       }
-      if (event.key === "Delete" && selectedEntry) {
+      if (event.key === "Delete" && selectedEntries.length) {
         event.preventDefault();
-        openDelete(activePane, selectedEntry);
+        openDelete(activePane, selectedEntries);
         return;
       }
       if (event.key === "Escape") {
-        setPhoneSelected("");
-        setLocalSelected("");
+        clearSelection();
       }
     };
 
@@ -1120,12 +1175,22 @@ export function Files({
     entry: FileEntry,
     event: ReactDragEvent<HTMLDivElement>,
   ) => {
-    selectEntry(pane, entry);
+    const current = pane === "phone" ? phoneSelected : localSelected;
+    const list = pane === "phone" ? phoneFiles : localFiles;
+    if (!current.has(entry.id)) {
+      selectEntry(pane, entry);
+    }
+    const source =
+      current.has(entry.id) && current.size > 1
+        ? list.filter((item) => current.has(item.id))
+        : [entry];
     const payload: DragPayload = {
       pane,
-      path: entryPath(pane, entry),
-      name: entry.name,
-      isDir: entry.kind === "folder",
+      items: source.map((item) => ({
+        path: entryPath(pane, item),
+        name: item.name,
+        isDir: item.kind === "folder",
+      })),
     };
     event.dataTransfer.setData(
       "application/x-vc-file",
@@ -1151,6 +1216,14 @@ export function Files({
       : localPath || t("files.thisComputer")
     : t("files.localPath");
 
+  const menuEntries =
+    contextMenu && contextMenu.entry
+      ? activePane === contextMenu.pane &&
+        selectedIds.has(contextMenu.entry.id)
+        ? selectedEntries
+        : [contextMenu.entry]
+      : [];
+
   return (
     <div className="page files-page">
       <PageBar
@@ -1161,24 +1234,37 @@ export function Files({
             : t("files.storageUnknown")
         }
         actions={
-          selectedEntry ? (
+          selectedEntries.length ? (
             <>
               <span
-                className="selection-chip"
+                className={`selection-chip ${
+                  selectedEntries.length > 1 ? "is-multi" : ""
+                }`}
                 title={selectedPath ?? undefined}
               >
                 <span className="selection-chip-icon">
-                  <FileKindIcon kind={selectedEntry.kind} />
+                  {selectedEntries.length > 1 ? (
+                    selectedEntries.filter((entry) => entry.kind === "folder")
+                      .length === selectedEntries.length ? (
+                      <Folder size={16} />
+                    ) : (
+                      <Package size={16} />
+                    )
+                  ) : (
+                    <FileKindIcon kind={selectedEntries[0].kind} />
+                  )}
                 </span>
                 <span className="selection-chip-name">
-                  {selectedEntry.name}
+                  {selectedEntries.length > 1
+                    ? t("files.selectedCount", {
+                        count: selectedEntries.length,
+                      })
+                    : selectedEntries[0].name}
                 </span>
               </span>
               <button
                 className="btn primary"
-                onClick={() =>
-                  transferEntry(activePane, selectedEntry)
-                }
+                onClick={() => transferEntries(activePane, selectedEntries)}
               >
                 {activePane === "phone" ? (
                   <ArrowDownToLine size={14} />
@@ -1191,7 +1277,7 @@ export function Files({
               </button>
               <button
                 className="icon-button"
-                onClick={() => copyEntry(activePane, selectedEntry, "copy")}
+                onClick={() => copyEntries(activePane, selectedEntries, "copy")}
                 title={t("files.copy")}
                 aria-label={t("files.copy")}
               >
@@ -1199,7 +1285,7 @@ export function Files({
               </button>
               <button
                 className="icon-button"
-                onClick={() => copyEntry(activePane, selectedEntry, "cut")}
+                onClick={() => copyEntries(activePane, selectedEntries, "cut")}
                 title={t("files.cut")}
                 aria-label={t("files.cut")}
               >
@@ -1217,15 +1303,20 @@ export function Files({
               <span className="toolbar-sep" />
               <button
                 className="icon-button"
-                onClick={() => openRename(activePane, selectedEntry)}
-                title={t("files.rename")}
+                disabled={selectedEntries.length !== 1}
+                onClick={() => openRename(activePane, selectedEntries[0])}
+                title={
+                  selectedEntries.length === 1
+                    ? t("files.rename")
+                    : t("files.renameSingle")
+                }
                 aria-label={t("files.rename")}
               >
                 <Pencil size={14} />
               </button>
               <button
                 className="icon-button is-danger"
-                onClick={() => openDelete(activePane, selectedEntry)}
+                onClick={() => openDelete(activePane, selectedEntries)}
                 title={t("files.delete")}
                 aria-label={t("files.delete")}
               >
@@ -1280,6 +1371,9 @@ export function Files({
             activePane === "phone" ? "is-active" : ""
           } ${dropPane === "phone" ? "is-drop-target" : ""}`}
           onMouseDown={(event) => {
+            if (activePane !== "phone") {
+              setPaneSelection("phone", phoneSelected);
+            }
             setActivePane("phone");
             if (
               !(event.target as HTMLElement).closest("[data-file-row]")
@@ -1310,7 +1404,7 @@ export function Files({
               onClick={() => {
                 const parent = remoteParent(phonePath);
                 if (parent) {
-                  setPhoneSelected("");
+                  setPhoneSelected(new Set());
                   setPhonePath(parent);
                 }
               }}
@@ -1332,7 +1426,7 @@ export function Files({
                         : ""
                     }`}
                     onClick={() => {
-                      setPhoneSelected("");
+                      setPhoneSelected(new Set());
                       setPhonePath(crumb.path);
                     }}
                     title={crumb.path}
@@ -1367,9 +1461,9 @@ export function Files({
                   entry={entry}
                   pane="phone"
                   fullPath={fullPath}
-                  selected={phoneSelected === entry.id}
+                  selected={phoneSelected.has(entry.id)}
                   dropTarget={dropTarget === fullPath}
-                  onSelect={() => selectEntry("phone", entry)}
+                  onSelect={(event) => selectEntry("phone", entry, event)}
                   onAction={() => {
                     if (entry.kind === "folder") {
                       openEntry("phone", entry);
@@ -1418,6 +1512,9 @@ export function Files({
             activePane === "local" ? "is-active" : ""
           } ${dropPane === "local" ? "is-drop-target" : ""}`}
           onMouseDown={(event) => {
+            if (activePane !== "local") {
+              setPaneSelection("local", localSelected);
+            }
             setActivePane("local");
             if (
               !(event.target as HTMLElement).closest("[data-file-row]")
@@ -1447,7 +1544,7 @@ export function Files({
               disabled={!live || localPath === null || localPath === ""}
               onClick={() => {
                 if (localPath === null || localPath === "") return;
-                setLocalSelected("");
+                setLocalSelected(new Set());
                 setLocalPath(localParent ?? "");
               }}
               aria-label={t("files.back")}
@@ -1463,7 +1560,7 @@ export function Files({
                       localPath === "" ? "is-current" : ""
                     }`}
                     onClick={() => {
-                      setLocalSelected("");
+                      setLocalSelected(new Set());
                       setLocalPath("");
                     }}
                   >
@@ -1479,7 +1576,7 @@ export function Files({
                             : ""
                         }`}
                         onClick={() => {
-                          setLocalSelected("");
+                          setLocalSelected(new Set());
                           setLocalPath(crumb.path);
                         }}
                         title={crumb.path}
@@ -1513,9 +1610,9 @@ export function Files({
                 entry={entry}
                 pane="local"
                 fullPath={entry.path ?? entry.id}
-                selected={localSelected === entry.id}
+                selected={localSelected.has(entry.id)}
                 dropTarget={dropTarget === (entry.path ?? entry.id)}
-                onSelect={() => selectEntry("local", entry)}
+                onSelect={(event) => selectEntry("local", entry, event)}
                 onAction={() => {
                   if (entry.kind === "folder") {
                     openEntry("local", entry);
@@ -1596,14 +1693,18 @@ export function Files({
                         ? t("files.done")
                         : transfer.state === "error"
                           ? t("files.failed")
-                          : `${transfer.progress}%`}
+                          : transfer.state === "cancelled"
+                            ? t("files.cancelled")
+                            : `${transfer.progress}%`}
                     </span>
                   </span>
                   <span className="transfer-progress">
                     <span
                       className={`transfer-bar ${
                         transfer.state === "done" ? "is-done" : ""
-                      } ${transfer.state === "error" ? "is-error" : ""}`}
+                      } ${transfer.state === "error" ? "is-error" : ""} ${
+                        transfer.state === "cancelled" ? "is-cancelled" : ""
+                      }`}
                       style={{ "--p": `${progress}%` } as CSSProperties}
                     >
                       <span />
@@ -1611,21 +1712,26 @@ export function Files({
                   </span>
                   <span className="transfer-actions">
                     {transfer.state === "active" ? (
-                      <Loader2 size={14} className="mirror-spinner" />
+                      <button
+                        className="icon-button tiny"
+                        aria-label={t("files.cancel")}
+                        title={t("files.cancel")}
+                        onClick={() => onCancelTransfer(transfer.id)}
+                      >
+                        <X size={12} />
+                      </button>
                     ) : transfer.state === "done" ? (
                       <Check size={14} className="accent" />
                     ) : transfer.state === "error" ? (
                       <AlertCircle size={14} color="var(--danger)" />
+                    ) : transfer.state === "cancelled" ? (
+                      <X size={14} className="subtle" />
                     ) : null}
                     <button
                       className="icon-button tiny"
-                      aria-label={t("files.delete")}
-                      title={t("files.delete")}
-                      onClick={() =>
-                        setTransfers((current) =>
-                          current.filter((item) => item.id !== transfer.id),
-                        )
-                      }
+                      aria-label={t("files.remove")}
+                      title={t("files.remove")}
+                      onClick={() => onRemoveTransfer(transfer.id)}
                     >
                       <Trash2 size={12} />
                     </button>
@@ -1663,7 +1769,7 @@ export function Files({
               <button
                 className="file-menu-item"
                 onClick={() => {
-                  transferEntry(contextMenu.pane, contextMenu.entry!);
+                  transferEntries(contextMenu.pane, menuEntries);
                   setContextMenu(null);
                 }}
               >
@@ -1675,21 +1781,26 @@ export function Files({
                 {contextMenu.pane === "phone"
                   ? t("files.downloadToComputer")
                   : t("files.uploadToPhone")}
+                {menuEntries.length > 1
+                  ? ` (${menuEntries.length})`
+                  : ""}
               </button>
               <div className="file-menu-sep" />
-              <button
-                className="file-menu-item"
-                onClick={() =>
-                  openRename(contextMenu.pane, contextMenu.entry!)
-                }
-              >
-                <Pencil size={13} />
-                {t("files.rename")}
-              </button>
+              {menuEntries.length === 1 ? (
+                <button
+                  className="file-menu-item"
+                  onClick={() =>
+                    openRename(contextMenu.pane, contextMenu.entry!)
+                  }
+                >
+                  <Pencil size={13} />
+                  {t("files.rename")}
+                </button>
+              ) : null}
               <button
                 className="file-menu-item"
                 onClick={() => {
-                  copyEntry(contextMenu.pane, contextMenu.entry!, "copy");
+                  copyEntries(contextMenu.pane, menuEntries, "copy");
                   setContextMenu(null);
                 }}
               >
@@ -1699,7 +1810,7 @@ export function Files({
               <button
                 className="file-menu-item"
                 onClick={() => {
-                  copyEntry(contextMenu.pane, contextMenu.entry!, "cut");
+                  copyEntries(contextMenu.pane, menuEntries, "cut");
                   setContextMenu(null);
                 }}
               >
@@ -1709,9 +1820,7 @@ export function Files({
               <div className="file-menu-sep" />
               <button
                 className="file-menu-item is-danger"
-                onClick={() =>
-                  openDelete(contextMenu.pane, contextMenu.entry!)
-                }
+                onClick={() => openDelete(contextMenu.pane, menuEntries)}
               >
                 <Trash2 size={13} />
                 {t("files.delete")}
@@ -1864,10 +1973,16 @@ export function Files({
           <div className="folder-modal">
             <h3>{t("files.delete")}</h3>
             <p>
-              {t("files.deleteConfirm", { name: deleteTarget.entry.name })}
+              {deleteTarget.entries.length === 1
+                ? t("files.deleteConfirm", {
+                    name: deleteTarget.entries[0].name,
+                  })
+                : t("files.deleteConfirmCount", {
+                    count: deleteTarget.entries.length,
+                  })}
             </p>
             <p className="file-modal-warn">
-              {deleteTarget.entry.kind === "folder"
+              {deleteTarget.entries.some((entry) => entry.kind === "folder")
                 ? t("files.deleteFolderWarn")
                 : t("files.deleteWarn")}
             </p>

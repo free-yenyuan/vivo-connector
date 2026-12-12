@@ -217,6 +217,7 @@ const messages: Record<string, { zh: string; en: string }> = {
   "files.active": { zh: "传输中", en: "Active" },
   "files.done": { zh: "已完成", en: "Done" },
   "files.cancel": { zh: "取消", en: "Cancel" },
+  "files.remove": { zh: "从队列移除", en: "Remove from queue" },
   "files.dropHint": { zh: "拖拽文件到此处上传", en: "Drop files here to upload" },
   "files.empty": { zh: "空文件夹", en: "Empty folder" },
   "files.items": { zh: "项", en: "items" },
@@ -242,6 +243,7 @@ const messages: Record<string, { zh: string; en: string }> = {
     en: "Transfer failed: {reason}",
   },
   "files.failed": { zh: "失败", en: "Failed" },
+  "files.cancelled": { zh: "已取消", en: "Cancelled" },
   "files.loading": { zh: "正在读取…", en: "Loading…" },
   "files.emptyTransfers": { zh: "暂无传输任务", en: "No transfers yet" },
   "files.noDevice": { zh: "设备未连接", en: "Device is not connected" },
@@ -251,6 +253,22 @@ const messages: Record<string, { zh: string; en: string }> = {
   "files.paste": { zh: "粘贴", en: "Paste" },
   "files.copied": { zh: "已复制 {name}", en: "Copied {name}" },
   "files.cutDone": { zh: "已剪切 {name}", en: "Cut {name}" },
+  "files.copiedCount": {
+    zh: "已复制 {count} 项",
+    en: "Copied {count} items",
+  },
+  "files.cutCount": {
+    zh: "已剪切 {count} 项",
+    en: "Cut {count} items",
+  },
+  "files.selectedCount": {
+    zh: "已选择 {count} 项",
+    en: "{count} selected",
+  },
+  "files.renameSingle": {
+    zh: "只能重命名一项",
+    en: "Rename works on one item",
+  },
   "files.pasted": { zh: "已粘贴", en: "Pasted" },
   "files.moved": { zh: "已移动", en: "Moved" },
   "files.renamed": { zh: "已重命名", en: "Renamed" },
@@ -262,6 +280,10 @@ const messages: Record<string, { zh: string; en: string }> = {
   "files.deleteConfirm": {
     zh: "确定删除“{name}”？",
     en: "Delete “{name}”?",
+  },
+  "files.deleteConfirmCount": {
+    zh: "确定删除选中的 {count} 项？",
+    en: "Delete the {count} selected items?",
   },
   "files.deleteWarn": { zh: "删除后不可恢复。", en: "This cannot be undone." },
   "files.deleteFolderWarn": {
@@ -331,8 +353,14 @@ const messages: Record<string, { zh: string; en: string }> = {
   "settings.connection.general": { zh: "通用", en: "General" },
   "settings.connection.network": { zh: "网络", en: "Network" },
   "settings.connection.autoConnect": { zh: "启动时自动连接", en: "Auto-connect on launch" },
-  "settings.connection.autoConnectHint": { zh: "记住上次使用的设备", en: "Remember the last device" },
+  "settings.connection.autoConnectHint": { zh: "启动时自动连接已插入的设备", en: "Connect a plugged-in device on launch" },
   "settings.connection.reconnect": { zh: "断线自动重连", en: "Auto-reconnect" },
+  "settings.connection.adbFound": { zh: "ADB {version} · 已找到", en: "ADB {version} · found" },
+  "settings.connection.adbMissing": { zh: "未找到 ADB", en: "ADB not found" },
+  "settings.connection.adbPreview": {
+    zh: "ADB 检测仅在桌面应用中可用",
+    en: "ADB detection is available in the desktop app",
+  },
   "settings.connection.usbFirst": { zh: "USB 优先", en: "Prefer USB" },
   "settings.connection.usbFirstHint": { zh: "同时可用时优先使用 USB", en: "Use USB when both are available" },
   "settings.connection.wifi": { zh: "Wi-Fi 连接", en: "Wi-Fi" },
@@ -394,6 +422,7 @@ const messages: Record<string, { zh: string; en: string }> = {
   "settings.tray.closeToTrayHint": { zh: "点击关闭按钮不退出应用", en: "The close button hides the app" },
   "settings.tray.autostart": { zh: "开机自启", en: "Start with Windows" },
   "settings.tray.autostartHint": { zh: "登录后自动运行", en: "Launch after sign-in" },
+  "settings.tray.autostartFailed": { zh: "开机自启设置失败", en: "Could not update autostart" },
   "settings.about.version": { zh: "版本", en: "Version" },
   "settings.about.license": { zh: "许可证", en: "License" },
   "settings.about.github": { zh: "GitHub", en: "GitHub" },

@@ -25,8 +25,12 @@ export interface TransferStart {
 
 export interface FileTransferEvent extends TransferStart {
   progress: number;
-  state: "active" | "done" | "error";
+  state: "active" | "done" | "error" | "cancelled";
   error?: string | null;
+}
+
+export function cancelTransfer(id: string) {
+  return invoke<void>("cancel_transfer", { id });
 }
 
 export function listLocalFiles(path: string) {

@@ -2419,6 +2419,12 @@ svg {
   white-space: nowrap;
 }
 
+.selection-chip.is-multi {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+  font-weight: 600;
+}
+
 .toolbar-sep {
   width: 1px;
   height: 20px;
@@ -2940,6 +2946,10 @@ svg {
 
 .transfer-bar.is-error > span {
   background: var(--danger);
+}
+
+.transfer-bar.is-cancelled > span {
+  background: var(--faint);
 }
 
 .transfer-actions {

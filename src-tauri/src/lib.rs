@@ -15,13 +15,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, State, WindowEvent};
+use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 
 #[derive(Serialize)]
 struct AppInfo {
     version: String,
     platform: String,
 }
+
+#[derive(Serialize)]
+struct AdbInfo {
+    found: bool,
+    path: String,
+    version: String,
+}
+
+#[derive(Clone)]
+struct CloseToTrayState(Arc<AtomicBool>);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,6 +90,59 @@ fn app_info() -> AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         platform: env::consts::OS.to_string(),
     }
+}
+
+#[tauri::command]
+async fn adb_status() -> AdbInfo {
+    match find_adb() {
+        Ok(path) => AdbInfo {
+            found: true,
+            path: path.display().to_string(),
+            version: adb_version(),
+        },
+        Err(_) => AdbInfo {
+            found: false,
+            path: String::new(),
+            version: String::new(),
+        },
+    }
+}
+
+#[tauri::command]
+fn set_close_to_tray(enabled: bool, state: State<'_, CloseToTrayState>) {
+    state.0.store(enabled, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn autostart_status(app: tauri::AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let manager = app.autolaunch();
+    if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    }
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("only http(s) urls are allowed".to_string());
+    }
+
+    Command::new("cmd")
+        .args(["/C", "start", "", &url])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -487,9 +551,14 @@ async fn list_files(serial: String, path: String) -> Result<Vec<RemoteFile>, Str
 
 pub fn run() {
     let quitting = Arc::new(AtomicBool::new(false));
+    let close_to_tray = Arc::new(AtomicBool::new(true));
 
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .setup({
             let quitting = Arc::clone(&quitting);
             move |app| {
@@ -527,19 +596,28 @@ pub fn run() {
         })
         .on_window_event({
             let quitting = Arc::clone(&quitting);
+            let close_to_tray = Arc::clone(&close_to_tray);
             move |window, event| {
                 if let WindowEvent::CloseRequested { api, .. } = event {
-                    if !quitting.load(Ordering::SeqCst) {
+                    if !quitting.load(Ordering::SeqCst)
+                        && close_to_tray.load(Ordering::SeqCst)
+                    {
                         api.prevent_close();
                         let _ = window.hide();
                     }
                 }
             }
         })
+        .manage(CloseToTrayState(Arc::clone(&close_to_tray)))
         .manage(mirror::MirrorState::default())
         .manage(sms_watch::SmsWatchState::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
+            adb_status,
+            set_close_to_tray,
+            autostart_status,
+            set_autostart,
+            open_external,
             list_devices,
             get_device_info,
             query_sms,
@@ -563,7 +641,8 @@ pub fn run() {
             files::copy_local,
             files::copy_remote,
             files::start_push,
-            files::start_pull
+            files::start_pull,
+            files::cancel_transfer
         ])
         .build(tauri::generate_context!())
         .expect("error while running vivo-connector")

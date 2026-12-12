@@ -1,6 +1,15 @@
-import { Bell, Github, RefreshCw, Router } from "lucide-react";
+import { Bell, Github, Router } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
+import {
+  autoConnectEnabled,
+  closeToTrayEnabled,
+  reconnectEnabled,
+  setAutoConnectEnabled,
+  setCloseToTrayEnabled,
+  setReconnectEnabled,
+} from "../lib/appSettings";
 import {
   loadMirrorSettings,
   saveMirrorSettings,
@@ -11,10 +20,17 @@ import {
   smsNotifyEnabled,
   smsPreviewEnabled,
 } from "../lib/sms";
+import { isTauri } from "../lib/tauri";
 import type { Theme } from "../types";
 import { PageBar } from "../components/PageBar";
 import { Segmented } from "../components/Segmented";
 import { Toggle } from "../components/Toggle";
+
+type AdbInfo = {
+  found: boolean;
+  path: string;
+  version: string;
+};
 
 type SettingsSection =
   | "connection"
@@ -96,9 +112,8 @@ export function Settings({
   const { t, lang, setLang } = useI18n();
   const initialMirror = useRef(loadMirrorSettings()).current;
   const [section, setSection] = useState<SettingsSection>("connection");
-  const [autoConnect, setAutoConnect] = useState(true);
-  const [reconnect, setReconnect] = useState(true);
-  const [usbFirst, setUsbFirst] = useState(true);
+  const [autoConnect, setAutoConnect] = useState(autoConnectEnabled);
+  const [reconnect, setReconnect] = useState(reconnectEnabled);
   const [resolution, setResolution] = useState(String(initialMirror.maxSize));
   const [fps, setFps] = useState(String(initialMirror.fps));
   const [bitrate, setBitrate] = useState(String(initialMirror.bitrate));
@@ -106,11 +121,12 @@ export function Settings({
   const [audio, setAudio] = useState(initialMirror.audio);
   const [mute, setMute] = useState(initialMirror.mute);
   const [clipboard, setClipboard] = useState(initialMirror.clipboard);
-  const [background, setBackground] = useState(true);
   const [smsNotify, setSmsNotifyState] = useState(smsNotifyEnabled);
   const [smsPreview, setSmsPreviewState] = useState(smsPreviewEnabled);
-  const [closeToTray, setCloseToTray] = useState(true);
+  const [closeToTray, setCloseToTray] = useState(closeToTrayEnabled);
   const [autostart, setAutostart] = useState(false);
+  const [adb, setAdb] = useState<AdbInfo | null>(null);
+  const [version, setVersion] = useState("0.1.0");
   const [reduceMotion, setReduceMotion] = useState(
     () => localStorage.getItem("vc-motion") === "reduce",
   );
@@ -132,6 +148,75 @@ export function Settings({
     setSmsPreviewEnabled(next);
     onSmsSettingsChange();
   };
+
+  const updateAutoConnect = (next: boolean) => {
+    setAutoConnect(next);
+    setAutoConnectEnabled(next);
+  };
+
+  const updateReconnect = (next: boolean) => {
+    setReconnect(next);
+    setReconnectEnabled(next);
+  };
+
+  const updateCloseToTray = (next: boolean) => {
+    setCloseToTray(next);
+    setCloseToTrayEnabled(next);
+    if (isTauri()) {
+      void invoke("set_close_to_tray", { enabled: next }).catch(() => {});
+    }
+  };
+
+  const updateAutostart = (next: boolean) => {
+    setAutostart(next);
+    if (!isTauri()) return;
+    void invoke("set_autostart", { enabled: next }).catch(() => {
+      setAutostart(!next);
+      notify(t("settings.tray.autostartFailed"));
+    });
+  };
+
+  const detectAdb = async () => {
+    if (!isTauri()) {
+      notify(t("settings.connection.adbPreview"));
+      return;
+    }
+    try {
+      const info = await invoke<AdbInfo>("adb_status");
+      setAdb(info);
+      notify(
+        info.found
+          ? t("settings.connection.adbFound", { version: info.version })
+          : t("settings.connection.adbMissing"),
+      );
+    } catch (error) {
+      notify(t("files.actionFailed", { reason: String(error) }));
+    }
+  };
+
+  const openGithub = () => {
+    const url = "https://github.com/free-yenyuan/vivo-connector";
+    if (!isTauri()) {
+      notify(url);
+      return;
+    }
+    void invoke("open_external", { url }).catch((error) =>
+      notify(String(error)),
+    );
+  };
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    void invoke<AdbInfo>("adb_status")
+      .then(setAdb)
+      .catch(() => setAdb({ found: false, path: "", version: "" }));
+    void invoke<boolean>("autostart_status")
+      .then(setAutostart)
+      .catch(() => {});
+    void invoke<{ version: string }>("app_info")
+      .then((info) => setVersion(info.version))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     saveMirrorSettings({
@@ -178,35 +263,31 @@ export function Settings({
                 >
                   <Toggle
                     checked={autoConnect}
-                    onChange={setAutoConnect}
+                    onChange={updateAutoConnect}
                     label={t("settings.connection.autoConnect")}
                   />
                 </SettingRow>
                 <SettingRow title={t("settings.connection.reconnect")}>
                   <Toggle
                     checked={reconnect}
-                    onChange={setReconnect}
+                    onChange={updateReconnect}
                     label={t("settings.connection.reconnect")}
-                  />
-                </SettingRow>
-                <SettingRow
-                  title={t("settings.connection.usbFirst")}
-                  hint={t("settings.connection.usbFirstHint")}
-                >
-                  <Toggle
-                    checked={usbFirst}
-                    onChange={setUsbFirst}
-                    label={t("settings.connection.usbFirst")}
                   />
                 </SettingRow>
                 <SettingRow title={t("settings.connection.adbPath")}>
                   <div className="path-control">
-                    <code className="mono">
-                      C:\...\platform-tools\adb.exe
+                    <code className="mono" title={adb?.path}>
+                      {adb === null
+                        ? isTauri()
+                          ? t("files.loading")
+                          : t("settings.connection.adbPreview")
+                        : adb.found
+                          ? adb.path
+                          : t("settings.connection.adbMissing")}
                     </code>
                     <button
                       className="btn ghost tiny"
-                      onClick={() => notify(t("settings.about.adbFound"))}
+                      onClick={() => void detectAdb()}
                     >
                       {t("settings.connection.detect")}
                     </button>
@@ -226,11 +307,8 @@ export function Settings({
                     <strong>{t("settings.connection.wifi")}</strong>
                     <span>{t("settings.connection.wifiHint")}</span>
                   </div>
-                  <button
-                    className="btn ghost"
-                    onClick={() => notify(t("toast.wifi"))}
-                  >
-                    {t("settings.connection.wifiAction")}
+                  <button className="btn ghost" disabled>
+                    {t("common.comingSoon")}
                   </button>
                 </div>
               </SettingsSectionCard>
@@ -366,16 +444,6 @@ export function Settings({
                   label={t("settings.clipboard.sync")}
                 />
               </SettingRow>
-              <SettingRow
-                title={t("settings.clipboard.background")}
-                hint={t("settings.clipboard.backgroundHint")}
-              >
-                <Toggle
-                  checked={background}
-                  onChange={setBackground}
-                  label={t("settings.clipboard.background")}
-                />
-              </SettingRow>
             </SettingsSectionCard>
           ) : null}
 
@@ -426,7 +494,7 @@ export function Settings({
               >
                 <Toggle
                   checked={closeToTray}
-                  onChange={setCloseToTray}
+                  onChange={updateCloseToTray}
                   label={t("settings.tray.closeToTray")}
                 />
               </SettingRow>
@@ -436,7 +504,7 @@ export function Settings({
               >
                 <Toggle
                   checked={autostart}
-                  onChange={setAutostart}
+                  onChange={updateAutostart}
                   label={t("settings.tray.autostart")}
                 />
               </SettingRow>
@@ -449,27 +517,15 @@ export function Settings({
               description={t("settings.about.builtWith")}
             >
               <SettingRow title={t("settings.about.version")}>
-                <span className="mono">0.1.0</span>
+                <span className="mono">{version}</span>
               </SettingRow>
               <SettingRow title={t("settings.about.license")}>
                 <span className="mono">MIT</span>
               </SettingRow>
               <SettingRow title={t("settings.about.github")}>
-                <button
-                  className="btn ghost tiny"
-                  onClick={() => notify("github.com/YenYuan/vivo-connector")}
-                >
+                <button className="btn ghost tiny" onClick={openGithub}>
                   <Github size={13} />
                   GitHub
-                </button>
-              </SettingRow>
-              <SettingRow title={t("settings.about.check")}>
-                <button
-                  className="btn ghost tiny"
-                  onClick={() => notify(t("settings.about.upToDate"))}
-                >
-                  <RefreshCw size={13} />
-                  {t("settings.about.check")}
                 </button>
               </SettingRow>
             </SettingsSectionCard>

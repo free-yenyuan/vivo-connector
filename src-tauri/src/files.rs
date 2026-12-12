@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::io::Read;
@@ -5,6 +6,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -16,6 +18,61 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const POLL_INTERVAL: Duration = Duration::from_millis(350);
 
 static NEXT_TRANSFER: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Default)]
+struct TransferRegistry {
+    pids: HashMap<String, u32>,
+    cancelled: HashSet<String>,
+}
+
+static TRANSFERS: OnceLock<Mutex<TransferRegistry>> = OnceLock::new();
+
+fn transfers() -> &'static Mutex<TransferRegistry> {
+    TRANSFERS.get_or_init(|| Mutex::new(TransferRegistry::default()))
+}
+
+fn register_transfer(id: &str, pid: u32) {
+    let cancelled = if let Ok(mut registry) = transfers().lock() {
+        registry.pids.insert(id.to_string(), pid);
+        registry.cancelled.contains(id)
+    } else {
+        false
+    };
+    if cancelled {
+        kill_pid(pid);
+    }
+}
+
+fn unregister_transfer(id: &str) {
+    if let Ok(mut registry) = transfers().lock() {
+        registry.pids.remove(id);
+        registry.cancelled.remove(id);
+    }
+}
+
+fn was_cancelled(id: &str) -> bool {
+    transfers()
+        .lock()
+        .map(|registry| registry.cancelled.contains(id))
+        .unwrap_or(false)
+}
+
+fn mark_cancelled(id: &str) -> Option<u32> {
+    if let Ok(mut registry) = transfers().lock() {
+        registry.cancelled.insert(id.to_string());
+        return registry.pids.get(id).copied();
+    }
+    None
+}
+
+fn kill_pid(pid: u32) {
+    let _ = Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -337,6 +394,14 @@ pub async fn copy_remote(
 }
 
 #[tauri::command]
+pub fn cancel_transfer(id: String) -> Result<(), String> {
+    if let Some(pid) = mark_cancelled(&id) {
+        kill_pid(pid);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn start_push(
     app: AppHandle,
     serial: String,
@@ -494,10 +559,17 @@ fn push_thread(
             return;
         }
     };
+    register_transfer(&id, child.id());
 
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
+                let cancelled = was_cancelled(&id);
+                unregister_transfer(&id);
+                if cancelled {
+                    emit_transfer(&app, &id, "up", &name, bytes, 0, "cancelled", None);
+                    return;
+                }
                 let message = read_child_error(&mut child);
                 if status.success() {
                     if delete_source {
@@ -520,6 +592,8 @@ fn push_thread(
             }
             Ok(None) => {}
             Err(error) => {
+                let cancelled = was_cancelled(&id);
+                unregister_transfer(&id);
                 emit_transfer(
                     &app,
                     &id,
@@ -527,8 +601,8 @@ fn push_thread(
                     &name,
                     bytes,
                     0,
-                    "error",
-                    Some(error.to_string()),
+                    if cancelled { "cancelled" } else { "error" },
+                    if cancelled { None } else { Some(error.to_string()) },
                 );
                 return;
             }
@@ -595,10 +669,17 @@ fn pull_thread(
             return;
         }
     };
+    register_transfer(&id, child.id());
 
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
+                let cancelled = was_cancelled(&id);
+                unregister_transfer(&id);
+                if cancelled {
+                    emit_transfer(&app, &id, "down", &name, bytes, 0, "cancelled", None);
+                    return;
+                }
                 let message = read_child_error(&mut child);
                 if status.success() {
                     if delete_source {
@@ -624,6 +705,8 @@ fn pull_thread(
             }
             Ok(None) => {}
             Err(error) => {
+                let cancelled = was_cancelled(&id);
+                unregister_transfer(&id);
                 emit_transfer(
                     &app,
                     &id,
@@ -631,8 +714,8 @@ fn pull_thread(
                     &name,
                     bytes,
                     0,
-                    "error",
-                    Some(error.to_string()),
+                    if cancelled { "cancelled" } else { "error" },
+                    if cancelled { None } else { Some(error.to_string()) },
                 );
                 return;
             }

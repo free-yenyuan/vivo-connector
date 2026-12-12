@@ -70,7 +70,7 @@ export interface Transfer {
   name: string;
   direction: "up" | "down";
   progress: number;
-  state: "active" | "done" | "paused" | "error";
+  state: "active" | "done" | "paused" | "error" | "cancelled";
   size: string;
   error?: string;
 }

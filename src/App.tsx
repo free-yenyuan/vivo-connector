@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { device, verificationCode } from "./mock/data";
+import {
+  device,
+  transfers as seedTransfers,
+  verificationCode,
+} from "./mock/data";
 import { useI18n } from "./i18n";
 import { useTheme } from "./hooks/useTheme";
 import {
   extractCode,
+  formatBytes,
   getDeviceInfo,
   listDevices,
   querySms,
@@ -15,13 +20,29 @@ import {
   type SmsRow,
 } from "./lib/adb";
 import {
+  cancelTransfer,
+  type FileTransferEvent,
+  type TransferStart,
+} from "./lib/files";
+import {
+  autoConnectEnabled,
+  closeToTrayEnabled,
+  reconnectEnabled,
+} from "./lib/appSettings";
+import {
   rememberSmsSeen,
   smsNotifyEnabled,
   smsPreviewEnabled,
   smsSince,
 } from "./lib/sms";
 import { isTauri } from "./lib/tauri";
-import type { Device, PageId, SmsNoticeData, VerificationCode } from "./types";
+import type {
+  Device,
+  PageId,
+  SmsNoticeData,
+  Transfer,
+  VerificationCode,
+} from "./types";
 import { TopBar } from "./components/TopBar";
 import { Overview } from "./pages/Overview";
 import { Mirror } from "./pages/Mirror";
@@ -54,6 +75,10 @@ export default function App() {
   const [latestCode, setLatestCode] = useState<VerificationCode | null>(() =>
     isTauri() ? null : verificationCode,
   );
+  const [transfers, setTransfers] = useState<Transfer[]>(() =>
+    isTauri() ? [] : seedTransfers,
+  );
+  const [fileRevision, setFileRevision] = useState(0);
   const toastTimer = useRef<number | undefined>(undefined);
   const smsNoticeTimer = useRef<number | undefined>(undefined);
   const latestCodeRef = useRef<VerificationCode | null>(null);
@@ -64,6 +89,7 @@ export default function App() {
   const connectedRef = useRef(connected);
   const serialRef = useRef(serial);
   const pageRef = useRef(page);
+  const everConnectedRef = useRef(false);
   const lastFailureRef = useRef<string | null>(null);
   connectedRef.current = connected;
   serialRef.current = serial;
@@ -107,6 +133,38 @@ export default function App() {
       setPage(next);
     }
   }, []);
+
+  const addTransfer = useCallback((start: TransferStart) => {
+    setTransfers((current) => {
+      if (current.some((item) => item.id === start.id)) return current;
+      const transfer: Transfer = {
+        id: start.id,
+        name: start.name,
+        direction: start.direction,
+        progress: 0,
+        state: "active",
+        size: formatBytes(start.bytes),
+      };
+      return [transfer, ...current];
+    });
+  }, []);
+
+  const removeTransfer = useCallback((id: string) => {
+    setTransfers((current) => current.filter((item) => item.id !== id));
+  }, []);
+
+  const cancelTransferItem = useCallback(
+    (id: string) => {
+      if (!isTauri()) {
+        setTransfers((current) => current.filter((item) => item.id !== id));
+        return;
+      }
+      void cancelTransfer(id).catch((error) => {
+        notify(t("files.actionFailed", { reason: String(error) }));
+      });
+    },
+    [notify, t],
+  );
 
   const showSmsNotice = useCallback(
     (rows: SmsRow[], count: number) => {
@@ -250,6 +308,57 @@ export default function App() {
 
   useEffect(() => {
     if (!isTauri()) return;
+    let disposed = false;
+
+    const unlisten = listen<FileTransferEvent>("file-transfer", (event) => {
+      if (disposed) return;
+      const payload = event.payload;
+      const transfer: Transfer = {
+        id: payload.id,
+        name: payload.name,
+        direction: payload.direction,
+        progress: payload.state === "done" ? 100 : payload.progress,
+        state: payload.state,
+        size: formatBytes(payload.bytes),
+        error: payload.error ?? undefined,
+      };
+
+      setTransfers((current) => {
+        if (!current.some((item) => item.id === payload.id)) {
+          return [transfer, ...current];
+        }
+        return current.map((item) =>
+          item.id === payload.id ? transfer : item,
+        );
+      });
+
+      if (payload.state === "done") {
+        setFileRevision((value) => value + 1);
+        notify(
+          payload.direction === "up"
+            ? t("files.uploadDone", { name: payload.name })
+            : t("files.downloadDone", { name: payload.name }),
+        );
+      } else if (payload.state === "error") {
+        setFileRevision((value) => value + 1);
+        notify(
+          t("files.transferFailed", {
+            reason: payload.error ?? t("files.failed"),
+          }),
+        );
+      } else if (payload.state === "cancelled") {
+        setFileRevision((value) => value + 1);
+      }
+    });
+
+    return () => {
+      disposed = true;
+      void unlisten.then((dispose) => dispose());
+    };
+  }, [notify, t]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
     if (!serial) {
       void invoke("stop_sms_watch").catch(() => {});
       setUnreadCount(0);
@@ -322,7 +431,7 @@ export default function App() {
   );
 
   const scan = useCallback(
-    async (manual = false) => {
+    async (manual = false, force = false) => {
       if (!isTauri()) {
         setConnected(true);
         return;
@@ -373,10 +482,23 @@ export default function App() {
           return;
         }
 
-        if (connectedRef.current && serialRef.current === active.serial) {
+        if (
+          connectedRef.current &&
+          serialRef.current === active.serial &&
+          !force
+        ) {
           return;
         }
 
+        const allowed =
+          manual ||
+          (everConnectedRef.current
+            ? reconnectEnabled()
+            : autoConnectEnabled());
+        if (!allowed) return;
+
+        const refreshing =
+          connectedRef.current && serialRef.current === active.serial;
         const info = await getDeviceInfo(active.serial);
         if (pausedRef.current) return;
 
@@ -386,8 +508,13 @@ export default function App() {
         setLiveDevice(nextDevice);
         setConnected(true);
         connectedRef.current = true;
+        everConnectedRef.current = true;
         lastFailureRef.current = null;
-        notify(t("toast.connectSuccess"));
+        notify(
+          refreshing && force
+            ? t("toast.refreshed")
+            : t("toast.connectSuccess"),
+        );
       } catch (error) {
         failConnection(error);
       } finally {
@@ -417,6 +544,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!isTauri()) return;
+    void invoke("set_close_to_tray", {
+      enabled: closeToTrayEnabled(),
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = event.ctrlKey || event.metaKey;
       if (modifier && event.key >= "1" && event.key <= "5") {
@@ -442,7 +576,7 @@ export default function App() {
   const connect = () => {
     pausedRef.current = false;
     lastFailureRef.current = null;
-    void scan(true);
+    void scan(true, true);
   };
   const disconnect = () => {
     pausedRef.current = true;
@@ -493,6 +627,11 @@ export default function App() {
               serial={serial}
               storageTotal={currentDevice.storageTotal}
               storageFree={currentDevice.storageFree}
+              transfers={transfers}
+              refreshKey={fileRevision}
+              onAddTransfer={addTransfer}
+              onRemoveTransfer={removeTransfer}
+              onCancelTransfer={cancelTransferItem}
             />
           ) : null}
           {page === "messages" ? (
