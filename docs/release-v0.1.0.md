@@ -24,6 +24,7 @@ adb shell pm grant com.android.shell android.permission.READ_SMS
 ## Notes
 
 - Windows 10/11 with the WebView2 runtime.
+- Installer size: 10.74 MB; installed footprint: 37.18 MB (bundled runtimes included).
 - The app connects over USB only; Wi-Fi is not implemented yet.
 - Clipboard sync is currently handled by scrcpy while the mirror is running.
 - SHA-256: `3C83ED55E0AFF7B65AD774AEF63862936508211FF7002A828D91713556FE9EA5`
