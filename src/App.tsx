@@ -26,6 +26,7 @@ import {
 } from "./lib/files";
 import {
   autoConnectEnabled,
+  clipboardSyncEnabled,
   closeToTrayEnabled,
   reconnectEnabled,
   setWifiAddress,
@@ -39,6 +40,7 @@ import {
 } from "./lib/sms";
 import { isTauri } from "./lib/tauri";
 import { connectWifi, discoverWifiServices } from "./lib/wifi";
+import { startClipboardSync, stopClipboardSync } from "./lib/clipboard";
 import type {
   Device,
   PageId,
@@ -82,6 +84,7 @@ export default function App() {
     isTauri() ? [] : seedTransfers,
   );
   const [fileRevision, setFileRevision] = useState(0);
+  const [clipboardSync, setClipboardSync] = useState(clipboardSyncEnabled);
   const toastTimer = useRef<number | undefined>(undefined);
   const smsNoticeTimer = useRef<number | undefined>(undefined);
   const latestCodeRef = useRef<VerificationCode | null>(null);
@@ -592,6 +595,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!isTauri()) return;
+    if (!serial || !clipboardSync) {
+      void stopClipboardSync().catch(() => {});
+      return;
+    }
+    void startClipboardSync(serial).catch((error) => {
+      notify(
+        t("settings.clipboard.startFailed", { reason: String(error) }),
+      );
+    });
+  }, [serial, clipboardSync, notify, t]);
+
+  const refreshClipboardSync = useCallback(() => {
+    setClipboardSync(clipboardSyncEnabled());
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = event.ctrlKey || event.metaKey;
       if (modifier && event.key >= "1" && event.key <= "5") {
@@ -695,6 +715,7 @@ export default function App() {
               serial={serial}
               connected={connected}
               onWifiConnected={handleWifiConnected}
+              onClipboardSettingsChange={refreshClipboardSync}
             />
           ) : null}
         </div>

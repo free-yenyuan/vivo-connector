@@ -9,6 +9,7 @@ First public Windows build.
 - Two-way file manager: multi-select, drag and drop, copy/cut/paste, rename, delete, new folders, transfer queue and cancellation.
 - Device overview, live device facts, and persistent auto-connect, reconnect, close-to-tray and Windows startup settings.
 - USB and Wi-Fi connections: Android 11+ pairing, mDNS discovery, USB one-click `adb tcpip`, and same-LAN auto-reconnect.
+- Text clipboard sync: scrcpy while mirroring, plus an optional background two-way bridge with live status and manual send/receive.
 - Bundled scrcpy 5.0.1 and adb 37.0.4 — the installer needs no separate scrcpy or platform-tools installation.
 
 ## Install
@@ -25,7 +26,7 @@ adb shell pm grant com.android.shell android.permission.READ_SMS
 ## Notes
 
 - Windows 10/11 with the WebView2 runtime.
-- Installer size: 10.76 MB; installed footprint: 37.30 MB (bundled runtimes included).
+- Installer size: 10.78 MB; installed footprint: 37.36 MB (bundled runtimes included).
 - The app connects over USB or Wi-Fi on the same LAN.
-- Clipboard sync is currently handled by scrcpy while the mirror is running.
-- SHA-256: `57EE29D2C2B6A8C958D9C263FE985B1A9AE9D360725F8A006DF23E4AD5577D2B`
+- Text clipboard sync uses scrcpy while mirroring and an optional background ADB bridge; some ROMs restrict background clipboard access.
+- SHA-256: `9CF108EA073170A1C6FCBC989BDB36BED71A0A2D57333D720EB00F272CB4E530`

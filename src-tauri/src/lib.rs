@@ -1,3 +1,4 @@
+mod clipboard_sync;
 mod files;
 mod mirror;
 mod sms_watch;
@@ -821,6 +822,7 @@ pub fn run() {
             }
         })
         .manage(CloseToTrayState(Arc::clone(&close_to_tray)))
+        .manage(clipboard_sync::ClipboardSyncState::default())
         .manage(mirror::MirrorState::default())
         .manage(sms_watch::SmsWatchState::default())
         .invoke_handler(tauri::generate_handler![
@@ -832,6 +834,9 @@ pub fn run() {
             wifi_disconnect,
             wifi_ip,
             wifi_enable,
+            clipboard_sync::start_clipboard_sync,
+            clipboard_sync::stop_clipboard_sync,
+            clipboard_sync::clipboard_sync_now,
             set_close_to_tray,
             autostart_status,
             set_autostart,

@@ -1,20 +1,26 @@
 import {
   Bell,
   Cable,
+  Clipboard,
+  Download,
   Github,
   Loader2,
   RefreshCw,
+  Send,
   Wifi,
   WifiOff,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useI18n } from "../i18n";
 import {
   autoConnectEnabled,
+  clipboardSyncEnabled,
   closeToTrayEnabled,
   reconnectEnabled,
   setAutoConnectEnabled,
+  setClipboardSyncEnabled,
   setCloseToTrayEnabled,
   setReconnectEnabled,
   setWifiAddress,
@@ -40,6 +46,10 @@ import {
   phoneWifiIp,
   type WifiService,
 } from "../lib/wifi";
+import {
+  syncClipboardNow,
+  type ClipboardSyncEvent,
+} from "../lib/clipboard";
 import type { Theme } from "../types";
 import { PageBar } from "../components/PageBar";
 import { Segmented } from "../components/Segmented";
@@ -124,6 +134,7 @@ export function Settings({
   serial,
   connected,
   onWifiConnected,
+  onClipboardSettingsChange,
 }: {
   theme: Theme;
   setTheme: (theme: Theme) => void;
@@ -133,6 +144,7 @@ export function Settings({
   serial: string | null;
   connected: boolean;
   onWifiConnected: () => void;
+  onClipboardSettingsChange: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
   const initialMirror = useRef(loadMirrorSettings()).current;
@@ -146,6 +158,14 @@ export function Settings({
   const [audio, setAudio] = useState(initialMirror.audio);
   const [mute, setMute] = useState(initialMirror.mute);
   const [clipboard, setClipboard] = useState(initialMirror.clipboard);
+  const [backgroundClipboard, setBackgroundClipboard] = useState(
+    clipboardSyncEnabled,
+  );
+  const [clipboardStatus, setClipboardStatus] =
+    useState<ClipboardSyncEvent | null>(null);
+  const [clipboardBusy, setClipboardBusy] = useState<
+    "toPhone" | "toDesktop" | null
+  >(null);
   const [smsNotify, setSmsNotifyState] = useState(smsNotifyEnabled);
   const [smsPreview, setSmsPreviewState] = useState(smsPreviewEnabled);
   const [closeToTray, setCloseToTray] = useState(closeToTrayEnabled);
@@ -188,6 +208,43 @@ export function Settings({
     setSmsPreviewState(next);
     setSmsPreviewEnabled(next);
     onSmsSettingsChange();
+  };
+
+  const updateBackgroundClipboard = (next: boolean) => {
+    setBackgroundClipboard(next);
+    setClipboardSyncEnabled(next);
+    onClipboardSettingsChange();
+  };
+
+  const syncClipboardOnce = async (direction: "toPhone" | "toDesktop") => {
+    if (!serial) {
+      notify(t("settings.clipboard.noDevice"));
+      return;
+    }
+    if (!isTauri()) {
+      notify(t("settings.clipboard.preview"));
+      return;
+    }
+    setClipboardBusy(direction);
+    try {
+      await syncClipboardNow(serial, direction);
+      notify(
+        direction === "toPhone"
+          ? t("settings.clipboard.sent")
+          : t("settings.clipboard.received"),
+      );
+    } catch (error) {
+      setClipboardStatus({
+        state: "error",
+        message: String(error),
+        at: Date.now(),
+      });
+      notify(
+        t("settings.clipboard.failed", { reason: String(error) }),
+      );
+    } finally {
+      setClipboardBusy(null);
+    }
   };
 
   const updateAutoConnect = (next: boolean) => {
@@ -420,6 +477,18 @@ export function Settings({
       notify(String(error)),
     );
   };
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    const unlisten = listen<ClipboardSyncEvent>("clipboard-sync", (event) => {
+      if (!disposed) setClipboardStatus(event.payload);
+    });
+    return () => {
+      disposed = true;
+      void unlisten.then((dispose) => dispose());
+    };
+  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -854,6 +923,16 @@ export function Settings({
               title={t("settings.clipboard.syncSection")}
             >
               <SettingRow
+                title={t("settings.clipboard.background")}
+                hint={t("settings.clipboard.backgroundHint")}
+              >
+                <Toggle
+                  checked={backgroundClipboard}
+                  onChange={updateBackgroundClipboard}
+                  label={t("settings.clipboard.background")}
+                />
+              </SettingRow>
+              <SettingRow
                 title={t("settings.clipboard.sync")}
                 hint={t("settings.clipboard.syncHint")}
               >
@@ -863,6 +942,87 @@ export function Settings({
                   label={t("settings.clipboard.sync")}
                 />
               </SettingRow>
+
+              <div className="clipboard-panel" aria-live="polite">
+                <div className="clipboard-status">
+                  <span
+                    className={`clipboard-dot ${
+                      clipboardStatus?.state === "error"
+                        ? "is-error"
+                        : backgroundClipboard && serial
+                          ? "is-live"
+                          : ""
+                    }`}
+                  />
+                  <div>
+                    <strong>
+                      {!serial
+                        ? t("settings.clipboard.waitingDevice")
+                        : clipboardStatus?.state === "error"
+                          ? t("settings.clipboard.syncError", {
+                              reason:
+                                clipboardStatus.message ??
+                                t("settings.clipboard.unknownError"),
+                            })
+                          : !backgroundClipboard
+                            ? t("settings.clipboard.manual")
+                            : clipboardStatus?.direction === "toPhone"
+                              ? t("settings.clipboard.directionToPhone")
+                              : clipboardStatus?.direction === "toDesktop"
+                                ? t("settings.clipboard.directionToDesktop")
+                                : clipboardStatus?.state === "off"
+                                  ? t("settings.clipboard.stopped")
+                                  : t("settings.clipboard.listening")}
+                    </strong>
+                    <span className="mono">
+                      {clipboardStatus?.at
+                        ? new Date(clipboardStatus.at).toLocaleTimeString(
+                            lang === "zh" ? "zh-CN" : "en-US",
+                            { hour: "2-digit", minute: "2-digit" },
+                          )
+                        : t("settings.clipboard.textOnly")}
+                    </span>
+                  </div>
+                </div>
+
+                {clipboardStatus?.preview ? (
+                  <p className="clipboard-preview mono">
+                    {clipboardStatus.preview}
+                  </p>
+                ) : null}
+
+                <div className="clipboard-actions">
+                  <button
+                    className="btn ghost"
+                    disabled={!serial || clipboardBusy !== null}
+                    onClick={() => void syncClipboardOnce("toPhone")}
+                  >
+                    {clipboardBusy === "toPhone" ? (
+                      <Loader2 size={13} className="mirror-spinner" />
+                    ) : (
+                      <Send size={13} />
+                    )}
+                    {t("settings.clipboard.sendToPhone")}
+                  </button>
+                  <button
+                    className="btn ghost"
+                    disabled={!serial || clipboardBusy !== null}
+                    onClick={() => void syncClipboardOnce("toDesktop")}
+                  >
+                    {clipboardBusy === "toDesktop" ? (
+                      <Loader2 size={13} className="mirror-spinner" />
+                    ) : (
+                      <Download size={13} />
+                    )}
+                    {t("settings.clipboard.receiveFromPhone")}
+                  </button>
+                </div>
+
+                <p className="clipboard-note">
+                  <Clipboard size={12} />
+                  {t("settings.clipboard.note")}
+                </p>
+              </div>
             </SettingsSectionCard>
           ) : null}
 

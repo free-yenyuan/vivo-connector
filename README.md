@@ -6,7 +6,7 @@ A lightweight Windows desktop bridge for an iQOO 12 Pro (and other Android devic
 
 Built with Tauri 2, Rust, React 19 and scrcpy.
 
-> Status: USB auto-connect, device facts, read-only SMS with new-message notifications, two-way file browsing and transfers, and live screen mirroring with audio and input are wired. Clipboard sync is the next milestone.
+> Status: USB and Wi-Fi connections, device facts, read-only SMS with new-message notifications, two-way file browsing and transfers, live screen mirroring with audio and input, and text clipboard sync are wired.
 
 ## What is here
 
@@ -65,6 +65,12 @@ Settings → Connection → Wi-Fi connects without a cable. On Android 11+ open 
 
 The Wi-Fi panel also lists endpoints advertised over mDNS and remembers the last address. When auto-connect or reconnect is enabled, the app retries that address after a disconnect. Pressing **Disconnect Wi-Fi** forgets it so the app does not immediately reconnect.
 
+## Clipboard
+
+While mirroring, scrcpy shares text between the Windows and Android clipboards (disable it under Settings → Clipboard → Share clipboard while mirroring). **Background two-way sync** in Settings → Clipboard is on by default and works without a mirror. The app polls both clipboards, pushes desktop copies to the phone and pulls phone copies back, and shows the last direction, time and a short preview. **Send to phone** and **Read from phone** force a single direction.
+
+Background sync uses `cmd clipboard get-text` / `set-text` (Android 10+). Some ROMs block background clipboard access or fail while the phone is locked; the panel reports the error and the manual buttons still work. Clipboard text is never stored by the app.
+
 ## File management
 
 Files has live panes for the phone (`/sdcard`) and the computer (starting in Downloads). Click a row to select it, Ctrl+click to add or remove rows, Shift+click to extend a range, and Ctrl+A to select everything in the active pane. A selection reveals a contextual toolbar with transfer, copy, cut, paste and delete actions, plus rename when exactly one item is selected; right-click opens the same actions, and the keyboard shortcuts are Ctrl+C, Ctrl+X, Ctrl+V, F2 and Delete. Drag one or several selected rows from one pane to the other to upload or download them, drop on a folder row to target that folder, and hold Ctrl while dragging inside one pane to copy instead of move. Files dragged from Windows Explorer onto the phone pane are uploaded to the current phone folder.
@@ -95,9 +101,10 @@ UI rules live in [`docs/ui-standard.md`](docs/ui-standard.md): one job per page,
 4. [x] Live mirror via scrcpy: video, system audio, mouse/keyboard, embedded window.
 5. [x] Phone and computer file browsing, upload/download, new folders, transfer queue.
 6. [x] Bundled scrcpy and adb runtime.
-7. Clipboard sync and a background control-only session.
-8. [x] Wi-Fi pairing and same-LAN auto-connect.
-9. Public GitHub release, unsigned installer + SHA-256, later code signing.
+7. [x] Two-way text clipboard sync (scrcpy plus a background ADB bridge).
+8. Background control-only mirror session.
+9. [x] Wi-Fi pairing and same-LAN auto-connect.
+10. Public GitHub release, unsigned installer + SHA-256, later code signing.
 
 ## Security
 
